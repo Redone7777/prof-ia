@@ -1,16 +1,17 @@
-/** Découpe un texte en lignes qui tiennent dans maxWidth (mesurée par `measure`). */
+/** Découpe un texte en lignes qui tiennent dans maxWidth (mesurée par `measure`). Les espaces multiples sont gardés. */
 export function wrapText(text: string, maxWidth: number, measure: (s: string) => number): string[] {
   const lines: string[] = [];
   for (const paragraph of text.split("\n")) {
-    let line = "";
-    for (const word of paragraph.split(/ +/).filter(Boolean)) {
-      const candidate = line ? `${line} ${word}` : word;
+    let line: string | null = null;
+    for (const word of paragraph.split(" ")) {
+      const candidate: string = line === null ? word : `${line} ${word}`;
       if (measure(candidate) <= maxWidth) {
         line = candidate;
         continue;
       }
-      if (line) lines.push(line);
-      line = "";
+      if (line !== null && line.trim()) lines.push(line);
+      line = null;
+      if (word === "") continue;
       let rest = word;
       while (measure(rest) > maxWidth && rest.length > 1) {
         let cut = rest.length - 1;
@@ -20,7 +21,7 @@ export function wrapText(text: string, maxWidth: number, measure: (s: string) =>
       }
       line = rest;
     }
-    lines.push(line);
+    lines.push(line ?? "");
   }
   return lines;
 }

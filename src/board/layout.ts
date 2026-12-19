@@ -62,6 +62,27 @@ export class Layout {
     return { box: { ...box }, moved: {} };
   }
 
+  /** Insère un bloc juste sous `afterId` (même colonne) et décale les blocs suivants. */
+  insertAfter(afterId: string, id: string, size: { width: number; height: number }): { box: Box; moved: Record<string, Box> } {
+    const width = Math.min(size.width, this.cfg.columnWidth);
+    const existing = this.boxes.get(id);
+    if (existing) return this.resize(id, existing, width, size.height);
+    const target = this.boxes.get(afterId);
+    if (!target) return this.place(id, size);
+    const column = this.columns.find((c) => c.includes(afterId))!;
+    const box = { x: target.x, y: target.y + target.height + this.cfg.blockGap, width, height: size.height };
+    const index = column.indexOf(afterId) + 1;
+    const moved: Record<string, Box> = {};
+    for (const other of column.slice(index)) {
+      const b = this.boxes.get(other)!;
+      b.y += size.height + this.cfg.blockGap;
+      moved[other] = { ...b };
+    }
+    column.splice(index, 0, id);
+    this.boxes.set(id, box);
+    return { box: { ...box }, moved };
+  }
+
   private resize(id: string, box: Box, width: number, height: number) {
     const delta = height - box.height;
     box.width = width;

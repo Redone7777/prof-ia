@@ -1,0 +1,87 @@
+import { expect, test } from "vitest";
+import { BoardEngine } from "../../src/board/BoardEngine.ts";
+
+function fakeApi() {
+  let elements: any[] = [];
+  const api = {
+    updates: 0,
+    getSceneElements: () => elements.filter((e) => !e.isDeleted),
+    updateScene: (d: any) => { api.updates++; if (d.elements) elements = d.elements; },
+    addFiles: () => {},
+    scrollToContent: () => {},
+  };
+  return api;
+}
+let n = 0;
+const convert = (sk: any[]) => sk.map((s) => ({ ...s, id: `e${n++}`, version: 1, width: s.width ?? 100, height: s.height ?? 30, opacity: 100 }));
+const deps = (api: any) => ({ api, convert, parseMermaid: async () => ({ elements: [] }), measure: (s: string, size: number) => s.length * size * 0.5, animate: false });
+
+test("highlight vers un id inconnu → erreur, aucun élément ajouté", async () => {
+  const api = fakeApi();
+  const engine = new BoardEngine(deps(api) as any);
+  const r = await engine.apply({ type: "highlight", targetId: "nope", kind: "circle" });
+  expect(r.ok).toBe(false);
+  expect(api.updates).toBe(0);
+});
+test("TeX invalide → erreur, aucun élément ajouté", async () => {
+  const api = fakeApi();
+  const engine = new BoardEngine(deps(api) as any);
+  const r = await engine.apply({ type: "write_formula", id: "f", latex: "\\frac{" });
+  expect(r.ok).toBe(false);
+  expect(api.updates).toBe(0);
+});
+test("une étape est dessinée et enregistrée", async () => {
+  const api = fakeApi();
+  const engine = new BoardEngine(deps(api) as any);
+  expect((await engine.apply({ type: "write_step", id: "step-1", number: 1, text: "a = 2" })).ok).toBe(true);
+  expect(engine.items().map((i) => i.id)).toEqual(["step-1"]);
+  expect(api.getSceneElements().every((e: any) => e.customData?.boardId === "step-1")).toBe(true);
+});
+test("réécrire un id remplace ses éléments", async () => {
+  const api = fakeApi();
+  const engine = new BoardEngine(deps(api) as any);
+  await engine.apply({ type: "write_step", id: "step-1", number: 1, text: "a" });
+  const before = api.getSceneElements().length;
+  await engine.apply({ type: "write_step", id: "step-1", number: 1, text: "b" });
+  expect(api.getSceneElements().length).toBe(before);
+  expect(engine.items()).toHaveLength(1);
+});
+test("highlight avec note ajoute la note comme bloc", async () => {
+  const api = fakeApi();
+  const engine = new BoardEngine(deps(api) as any);
+  await engine.apply({ type: "write_step", id: "step-2", number: 2, text: "Δ = 16" });
+  expect((await engine.apply({ type: "highlight", targetId: "step-2", kind: "circle", note: "64 − 48" })).ok).toBe(true);
+  expect(engine.items().map((i) => i.id)).toEqual(["step-2", "step-2-note"]);
+  expect(engine.items()[0].summary).toContain("entouré");
+});
+test("clear_board vide tout", async () => {
+  const api = fakeApi();
+  const engine = new BoardEngine(deps(api) as any);
+  await engine.apply({ type: "write_step", id: "step-1", number: 1, text: "a" });
+  await engine.apply({ type: "clear_board" });
+  expect(engine.items()).toEqual([]);
+  expect(api.getSceneElements()).toEqual([]);
+});
+test("les commandes s'exécutent dans l'ordre d'appel", async () => {
+  const api = fakeApi();
+  const engine = new BoardEngine(deps(api) as any);
+  const a = engine.apply({ type: "write_formula", id: "f1", latex: "x" });
+  const b = engine.apply({ type: "write_step", id: "s1", number: 1, text: "y" });
+  await Promise.all([a, b]);
+  expect(engine.items().map((i) => i.id)).toEqual(["f1", "s1"]);
+});
+
+test("la note d'un highlight se place juste sous sa cible et décale la suite", async () => {
+  const api = fakeApi();
+  const engine = new BoardEngine(deps(api) as any);
+  await engine.apply({ type: "write_step", id: "step-2", number: 2, text: "Δ = 16" });
+  await engine.apply({ type: "write_step", id: "step-3", number: 3, text: "x = 1" });
+  const step3Before = engine.items().find((i) => i.id === "step-3")!.box.y;
+  await engine.apply({ type: "highlight", targetId: "step-2", kind: "circle", note: "64 − 48" });
+  const byId = Object.fromEntries(engine.items().map((i) => [i.id, i.box]));
+  expect(byId["step-2-note"].y).toBeGreaterThan(byId["step-2"].y);
+  expect(byId["step-2-note"].y).toBeLessThan(byId["step-3"].y);
+  expect(byId["step-3"].y).toBeGreaterThan(step3Before);
+  const step3Els = api.getSceneElements().filter((e: any) => e.customData?.boardId === "step-3");
+  expect(Math.min(...step3Els.map((e: any) => e.y))).toBeCloseTo(byId["step-3"].y, 0);
+});

@@ -12,3 +12,6 @@ test("wrapText coupe un mot plus long que la largeur", () => {
 test("wrapText conserve les retours à la ligne explicites", () => {
   expect(wrapText("a\nb", 100, measure)).toEqual(["a", "b"]);
 });
+test("wrapText garde les espaces multiples", () => {
+  expect(wrapText("a  b", 100, measure)).toEqual(["a  b"]);
+});

@@ -1,0 +1,173 @@
+import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import type { BinaryFileData, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+import { Animator, frameOf, localProgress, type AnimationMode } from "./animate.ts";
+import { Layout, type LayoutConfig } from "./layout.ts";
+import { renderCommand, renderHighlight, type BlockCommand, type RenderContext } from "./render.ts";
+import type { BoardCommand, BoardItem, Box } from "./types.ts";
+
+export type BoardApi = Pick<ExcalidrawImperativeAPI, "getSceneElements" | "updateScene" | "addFiles" | "scrollToContent">;
+type El = Record<string, any> & { id: string; version: number };
+export type ApplyResult = { ok: true } | { ok: false; error: string };
+
+export interface EngineDeps {
+  api: BoardApi;
+  convert: (skeletons: any[], opts?: { regenerateIds: boolean }) => any[];
+  parseMermaid: RenderContext["parseMermaid"];
+  measure: RenderContext["measure"];
+  layout?: Partial<LayoutConfig>;
+  animate?: boolean;
+}
+
+const MARK_LABEL = { circle: "entouré", underline: "souligné", arrow: "pointé" } as const;
+const boardId = (e: El): string | undefined => e.customData?.boardId;
+const clampMs = (ms: number) => Math.max(300, Math.min(2500, ms));
+
+function summarize(cmd: BlockCommand): string {
+  const cut = (s: string) => (s.length > 60 ? `${s.slice(0, 57)}…` : s);
+  switch (cmd.type) {
+    case "write_step": return cut(`étape ${cmd.number} : ${cmd.text}`);
+    case "write_formula": return cut(`formule : ${cmd.latex}`);
+    case "write_text": return cut(`${cmd.style === "keyword" ? "mot-clé" : cmd.style === "title" ? "titre" : "note"} : ${cmd.text}`);
+    case "write_code": return `code ${cmd.language}`;
+    case "draw_diagram": return "schéma";
+  }
+}
+
+function animationFor(cmd: BlockCommand, elements: El[]): { mode: AnimationMode; ms: number } {
+  const chars = elements.reduce((n, e) => n + (e.type === "text" ? String(e.originalText ?? e.text ?? "").length : 0), 0);
+  if (cmd.type === "draw_diagram") return { mode: "fade", ms: clampMs(150 * elements.length) };
+  if (cmd.type === "write_formula" || elements.some((e) => e.type === "image")) return { mode: "fade", ms: 700 };
+  return { mode: "type", ms: clampMs(40 * chars) };
+}
+
+function bounds(elements: El[]): Box {
+  const left = Math.min(...elements.map((e) => e.x));
+  const top = Math.min(...elements.map((e) => e.y));
+  const right = Math.max(...elements.map((e) => e.x + e.width));
+  const bottom = Math.max(...elements.map((e) => e.y + e.height));
+  return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
+/** Exécute les commandes de dessin sur Excalidraw : rendu, placement, animation, registre. */
+export class BoardEngine {
+  private deps: EngineDeps;
+  private layout: Layout;
+  private animator: Animator;
+  private registry = new Map<string, BoardItem>();
+  private listeners = new Set<(items: BoardItem[]) => void>();
+  private chain: Promise<unknown> = Promise.resolve();
+
+  constructor(deps: EngineDeps) {
+    this.deps = deps;
+    this.layout = new Layout(deps.layout);
+    this.animator = new Animator(deps.api);
+  }
+
+  items(): BoardItem[] {
+    return [...this.registry.values()].map((i) => ({ ...i, box: { ...i.box } }));
+  }
+
+  onChange(cb: (items: BoardItem[]) => void): () => void {
+    this.listeners.add(cb);
+    return () => this.listeners.delete(cb);
+  }
+
+  finishAnimations(): void {
+    this.animator.finishAll();
+  }
+
+  /** Les commandes s'exécutent une par une, dans l'ordre d'appel. */
+  apply(cmd: BoardCommand): Promise<ApplyResult> {
+    const run = this.chain.then(() => this.run(cmd));
+    this.chain = run.catch(() => undefined);
+    return run;
+  }
+
+  private async run(cmd: BoardCommand): Promise<ApplyResult> {
+    try {
+      if (cmd.type === "clear_board") this.clear();
+      else if (cmd.type === "highlight") return await this.highlight(cmd);
+      else await this.block(cmd, cmd.id);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    } finally {
+      this.emit();
+    }
+  }
+
+  private async block(cmd: BlockCommand, id: string, after?: string): Promise<Box> {
+    const rendered = await renderCommand(cmd, {
+      measure: this.deps.measure,
+      columnWidth: this.layout.cfg.columnWidth,
+      parseMermaid: this.deps.parseMermaid,
+    });
+    const converted = this.deps.convert(rendered.elements, { regenerateIds: true }) as El[];
+    if (converted.length === 0) throw new Error(`rien à dessiner pour ${id}`);
+    const local = bounds(converted);
+    const size = { width: local.width, height: local.height };
+    const { box, moved } = after ? this.layout.insertAfter(after, id, size) : this.layout.place(id, size);
+    const dx = box.x - local.x;
+    const dy = box.y - local.y;
+    const fresh = converted.map((e) => ({ ...e, x: e.x + dx, y: e.y + dy, customData: { ...e.customData, boardId: id } }) as El);
+
+    const shifts = new Map<string, number>();
+    for (const [mid, mbox] of Object.entries(moved)) {
+      const item = this.registry.get(mid);
+      if (item) {
+        shifts.set(mid, mbox.y - item.box.y);
+        item.box = mbox;
+      }
+    }
+    const kept = this.scene()
+      .filter((e) => boardId(e) !== id && boardId(e) !== `${id}-hl`)
+      .map((e) => {
+        const owner = boardId(e)?.replace(/-hl$/, "");
+        const shift = owner ? shifts.get(owner) : undefined;
+        return shift ? ({ ...e, y: e.y + shift, version: e.version + 1 } as El) : e;
+      });
+
+    this.registry.set(id, { id, kind: cmd.type, summary: summarize(cmd), box });
+    await this.draw(kept, fresh, rendered.files, animationFor(cmd, fresh));
+    return box;
+  }
+
+  private async highlight(cmd: Extract<BoardCommand, { type: "highlight" }>): Promise<ApplyResult> {
+    const target = this.registry.get(cmd.targetId);
+    if (!target) return { ok: false, error: `élément inconnu : ${cmd.targetId}` };
+    const hlId = `${cmd.targetId}-hl`;
+    const tag = (els: ExcalidrawElement[]) => (els as El[]).map((e) => ({ ...e, customData: { boardId: hlId } }) as El);
+    const scene = this.scene().filter((e) => boardId(e) !== hlId);
+    await this.draw(scene, tag(this.deps.convert(renderHighlight(cmd.kind, target.box), { regenerateIds: true })), [], { mode: "grow", ms: 600 });
+    target.summary = `${target.summary.replace(/ · (entouré|souligné|pointé)$/, "")} · ${MARK_LABEL[cmd.kind]}`;
+    if (cmd.note) {
+      await this.block({ type: "write_text", id: `${cmd.targetId}-note`, text: cmd.note, style: "note" }, `${cmd.targetId}-note`, cmd.targetId);
+    }
+    return { ok: true };
+  }
+
+  private async draw(kept: El[], fresh: El[], files: BinaryFileData[], anim: { mode: AnimationMode; ms: number }) {
+    if (files.length > 0) this.deps.api.addFiles(files);
+    const animate = this.deps.animate !== false;
+    const initial = animate ? fresh.map((e, i) => frameOf(e, anim.mode, localProgress(0, i, fresh.length))) : fresh;
+    this.deps.api.updateScene({ elements: [...kept, ...initial] as unknown as ExcalidrawElement[], captureUpdate: "NEVER" as any });
+    this.deps.api.scrollToContent(fresh as unknown as ExcalidrawElement[], { animate: true, fitToContent: false });
+    if (animate) await this.animator.play(fresh, anim.mode, anim.ms);
+  }
+
+  private scene(): El[] {
+    return [...this.deps.api.getSceneElements()] as unknown as El[];
+  }
+
+  private clear() {
+    this.animator.finishAll();
+    this.layout.reset();
+    this.registry.clear();
+    this.deps.api.updateScene({ elements: [], captureUpdate: "NEVER" as any });
+  }
+
+  private emit() {
+    const items = this.items();
+    for (const cb of this.listeners) cb(items);
+  }
+}

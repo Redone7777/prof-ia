@@ -59,3 +59,19 @@ test("reset vide le tableau", () => {
   expect(l.get("a")).toBeUndefined();
   expect(l.place("b", { width: 10, height: 10 }).box).toMatchObject({ x: 40, y: 40 });
 });
+
+test("insertAfter place le bloc juste sous sa cible et décale les suivants", () => {
+  const l = new Layout();
+  l.place("a", { width: 100, height: 50 });
+  l.place("b", { width: 100, height: 50 });
+  const r = l.insertAfter("a", "n", { width: 100, height: 30 });
+  expect(r.box).toMatchObject({ x: 40, y: 118, height: 30 });
+  expect(r.moved.b.y).toBe(118 + 30 + 28);
+});
+
+test("insertAfter sur un id existant le redimensionne sur place", () => {
+  const l = new Layout();
+  l.place("a", { width: 100, height: 50 });
+  l.insertAfter("a", "n", { width: 100, height: 30 });
+  expect(l.insertAfter("a", "n", { width: 100, height: 60 }).box.y).toBe(118);
+});

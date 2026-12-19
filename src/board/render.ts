@@ -1,0 +1,154 @@
+import type { ExcalidrawElementSkeleton } from "@excalidraw/excalidraw/data/transform";
+import type { BinaryFileData } from "@excalidraw/excalidraw/types";
+import { texToSvg } from "./math.ts";
+import { wrapText } from "./text.ts";
+import type { BoardCommand, Box } from "./types.ts";
+
+/** Valeurs de FONT_FAMILY d'Excalidraw 0.18 (recopiées pour ne pas charger le paquet hors navigateur). */
+export const FONT = { Excalifont: 5, ComicShanns: 8 } as const;
+export const INK = "#1e1e1e";
+export const ACCENT = "#e8590c";
+const LINE_HEIGHT = 1.25;
+const STEP_SIZE = 28;
+const STEP_INDENT = 44;
+
+export type Skeleton = Record<string, any> & { type: string };
+export type BlockCommand = Exclude<BoardCommand, { type: "highlight" | "clear_board" }>;
+
+export interface RenderContext {
+  measure: (s: string, fontSize: number) => number;
+  columnWidth: number;
+  parseMermaid: (definition: string) => Promise<{ elements: ExcalidrawElementSkeleton[]; files?: Record<string, BinaryFileData> }>;
+}
+
+export interface Rendered {
+  elements: Skeleton[];
+  files: BinaryFileData[];
+  size: { width: number; height: number };
+}
+
+/** "a $x$ b" → "\text{a }x\text{ b}" ; null s'il n'y a pas de maths. */
+export function splitTex(text: string): string | null {
+  if (!/\$[^$]+\$/.test(text)) return null;
+  return text
+    .split(/(\$[^$]+\$)/)
+    .filter(Boolean)
+    .map((part) => (part.startsWith("$") ? part.slice(1, -1) : `\\text{${part.replace(/([{}\\])/g, "\\$1")}}`))
+    .join("");
+}
+
+let fileCounter = 0;
+function svgImage(latex: string, x: number, y: number): { element: Skeleton; file: BinaryFileData; width: number; height: number } {
+  const { svg, width, height } = texToSvg(latex);
+  const id = `tex-${Date.now().toString(36)}-${fileCounter++}` as BinaryFileData["id"];
+  const dataURL = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}` as BinaryFileData["dataURL"];
+  return {
+    element: { type: "image", fileId: id, x, y, width, height } as Skeleton,
+    file: { id, dataURL, mimeType: "image/svg+xml", created: Date.now() } as BinaryFileData,
+    width,
+    height,
+  };
+}
+
+function textBlock(text: string, x: number, y: number, fontSize: number, maxWidth: number, ctx: RenderContext, extra: Record<string, unknown> = {}) {
+  const lines = wrapText(text, maxWidth, (s) => ctx.measure(s, fontSize));
+  const width = Math.min(maxWidth, Math.max(...lines.map((l) => ctx.measure(l, fontSize)), 1));
+  const height = Math.ceil(lines.length * fontSize * LINE_HEIGHT);
+  const element = {
+    type: "text", x, y, text: lines.join("\n"), fontSize, fontFamily: FONT.Excalifont, strokeColor: INK, ...extra,
+  } as Skeleton;
+  return { element, width, height };
+}
+
+const result = (elements: Skeleton[], files: BinaryFileData[], width: number, height: number): Rendered => ({
+  elements, files, size: { width: Math.ceil(width), height: Math.ceil(height) },
+});
+
+/** Traduit une commande en éléments Excalidraw placés à partir de (0, 0). */
+export async function renderCommand(cmd: BlockCommand, ctx: RenderContext): Promise<Rendered> {
+  const W = ctx.columnWidth;
+  switch (cmd.type) {
+    case "write_step": {
+      const badge: Skeleton = {
+        type: "ellipse", x: 0, y: 2, width: 30, height: 30, strokeColor: INK, strokeWidth: 2,
+        label: { text: String(cmd.number), fontSize: 18, fontFamily: FONT.Excalifont },
+      } as Skeleton;
+      const tex = splitTex(cmd.text);
+      if (tex) {
+        const img = svgImage(tex, STEP_INDENT, 0);
+        return result([badge, img.element], [img.file], STEP_INDENT + img.width, Math.max(34, img.height));
+      }
+      const t = textBlock(cmd.text, STEP_INDENT, 0, STEP_SIZE, W - STEP_INDENT, ctx);
+      return result([badge, t.element], [], STEP_INDENT + t.width, Math.max(34, t.height));
+    }
+    case "write_formula": {
+      const img = svgImage(cmd.latex, 0, 0);
+      return result([img.element], [img.file], img.width, img.height);
+    }
+    case "write_text": {
+      if (cmd.style === "keyword") {
+        const pad = 12;
+        const t = textBlock(cmd.text, pad, pad, 24, W - 2 * pad, ctx);
+        const frame: Skeleton = { type: "rectangle", x: 0, y: 0, width: t.width + 2 * pad, height: t.height + 2 * pad, strokeColor: INK, strokeWidth: 2, roundness: { type: 3 } } as Skeleton;
+        return result([frame, t.element], [], t.width + 2 * pad, t.height + 2 * pad);
+      }
+      if (cmd.style === "title") {
+        const t = textBlock(cmd.text, 0, 0, 30, W, ctx);
+        const rule: Skeleton = { type: "line", x: 0, y: t.height + 4, points: [[0, 0], [t.width, 0]], strokeColor: INK, strokeWidth: 2 } as Skeleton;
+        return result([t.element, rule], [], t.width, t.height + 8);
+      }
+      const t = textBlock(cmd.text, 0, 0, 22, W, ctx, { strokeColor: "#c2410c" });
+      return result([t.element], [], t.width, t.height);
+    }
+    case "write_code": {
+      const pad = 14;
+      const size = 18;
+      const lines = cmd.code.split("\n").flatMap((l) => wrapText(l, W - 2 * pad, (s) => ctx.measure(s, size)));
+      const width = Math.min(W, Math.max(...lines.map((l) => ctx.measure(l, size)), 40) + 2 * pad);
+      const height = Math.ceil(lines.length * size * LINE_HEIGHT) + 2 * pad;
+      return result([
+        { type: "rectangle", x: 0, y: 0, width, height, backgroundColor: "#f1f3f5", fillStyle: "solid", strokeColor: "#ced4da", roundness: { type: 3 } } as Skeleton,
+        { type: "text", x: pad, y: pad, text: lines.join("\n"), fontSize: size, fontFamily: FONT.ComicShanns, strokeColor: INK } as Skeleton,
+      ], [], width, height);
+    }
+    case "draw_diagram": {
+      const parsed = await ctx.parseMermaid(cmd.mermaid);
+      return normalizeDiagram(parsed.elements as Skeleton[], Object.values(parsed.files ?? {}), W);
+    }
+  }
+}
+
+function normalizeDiagram(elements: Skeleton[], files: BinaryFileData[], maxWidth: number): Rendered {
+  if (elements.length === 0) return result([], files, 0, 0);
+  const left = Math.min(...elements.map((e) => e.x ?? 0));
+  const top = Math.min(...elements.map((e) => e.y ?? 0));
+  const right = Math.max(...elements.map((e) => (e.x ?? 0) + (e.width ?? 0)));
+  const bottom = Math.max(...elements.map((e) => (e.y ?? 0) + (e.height ?? 0)));
+  const scale = Math.min(1, maxWidth / Math.max(1, right - left));
+  const out = elements.map((e) => {
+    const c: Skeleton = { ...e, x: ((e.x ?? 0) - left) * scale, y: ((e.y ?? 0) - top) * scale };
+    if (e.width !== undefined) c.width = e.width * scale;
+    if (e.height !== undefined) c.height = e.height * scale;
+    if (e.points) c.points = e.points.map(([px, py]: number[]) => [px * scale, py * scale]);
+    if (e.fontSize) c.fontSize = Math.max(12, e.fontSize * scale);
+    if (e.label?.fontSize) c.label = { ...e.label, fontSize: Math.max(12, e.label.fontSize * scale) };
+    return c;
+  });
+  return result(out, files, (right - left) * scale, (bottom - top) * scale);
+}
+
+/** Marquage d'un élément existant, en coordonnées du tableau. */
+export function renderHighlight(kind: "circle" | "underline" | "arrow", t: Box): Skeleton[] {
+  const base = { strokeColor: ACCENT, strokeWidth: 2.5 };
+  if (kind === "circle") {
+    const m = 14;
+    return [{ type: "ellipse", x: t.x - m * 1.6, y: t.y - m, width: t.width + m * 3.2, height: t.height + 2 * m, ...base } as Skeleton];
+  }
+  if (kind === "underline") {
+    return [{ type: "line", x: t.x, y: t.y + t.height + 6, points: [[0, 0], [t.width, 0]], ...base } as Skeleton];
+  }
+  const startX = t.x + t.width + 90;
+  const y = t.y + t.height / 2;
+  return [{ type: "arrow", x: startX, y, points: [[0, 0], [-80, 0]], endArrowhead: "arrow", ...base } as Skeleton];
+}
+
