@@ -1,0 +1,58 @@
+export interface ChatMessage {
+  role: "user" | "prof";
+  text: string;
+  interrupted?: boolean;
+}
+
+export interface TranscriptState {
+  messages: ChatMessage[];
+  lastRole: ChatMessage["role"] | null;
+  /** Interruption vocale reçue : le prochain message vocal de l'élève est marqué. */
+  pendingInterrupt: boolean;
+  /** Texte envoyé pendant que le prof parlait : l'interruption qui suit est déjà marquée. */
+  expectInterrupt: boolean;
+}
+
+export type TranscriptAction =
+  | { type: "chunk"; role: ChatMessage["role"]; text: string }
+  | { type: "sent"; text: string; whileSpeaking: boolean }
+  | { type: "interrupted" }
+  | { type: "turnEnd" };
+
+export const initialTranscript: TranscriptState = { messages: [], lastRole: null, pendingInterrupt: false, expectInterrupt: false };
+
+const message = (role: ChatMessage["role"], text: string, interrupted: boolean): ChatMessage =>
+  interrupted ? { role, text: text.trimStart(), interrupted } : { role, text: text.trimStart() };
+
+/** Construit la transcription affichée à partir des événements de la session. */
+export function transcriptReducer(state: TranscriptState, action: TranscriptAction): TranscriptState {
+  switch (action.type) {
+    case "chunk": {
+      const { messages } = state;
+      if (state.lastRole === action.role && messages.length > 0) {
+        const last = messages[messages.length - 1];
+        return { ...state, messages: [...messages.slice(0, -1), { ...last, text: last.text + action.text }] };
+      }
+      const flag = action.role === "user" && state.pendingInterrupt;
+      return {
+        ...state,
+        messages: [...messages, message(action.role, action.text, flag)],
+        lastRole: action.role,
+        pendingInterrupt: flag ? false : state.pendingInterrupt,
+      };
+    }
+    case "sent":
+      return {
+        messages: [...state.messages, message("user", action.text, action.whileSpeaking)],
+        lastRole: null,
+        pendingInterrupt: false,
+        expectInterrupt: action.whileSpeaking,
+      };
+    case "interrupted":
+      return state.expectInterrupt
+        ? { ...state, lastRole: null, expectInterrupt: false }
+        : { ...state, lastRole: null, pendingInterrupt: true };
+    case "turnEnd":
+      return { ...state, lastRole: null, expectInterrupt: false };
+  }
+}

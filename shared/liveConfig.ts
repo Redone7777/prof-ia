@@ -9,5 +9,8 @@ export function buildLiveConfig(): LiveConnectConfig {
     responseModalities: [Modality.AUDIO],
     systemInstruction: SYSTEM_PROMPT,
     tools: [{ functionDeclarations: TOOL_DECLARATIONS }],
+    inputAudioTranscription: {},
+    outputAudioTranscription: {},
+    speechConfig: { languageCode: "fr-FR" },
   };
 }

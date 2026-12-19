@@ -1,0 +1,37 @@
+import { expect, test } from "vitest";
+import { initialTranscript, transcriptReducer as reduce, type TranscriptAction } from "../../src/tutor/transcript.ts";
+
+const run = (...actions: TranscriptAction[]) => actions.reduce(reduce, initialTranscript).messages;
+
+test("les morceaux du même rôle sont fusionnés", () => {
+  expect(run({ type: "chunk", role: "prof", text: "Bon" }, { type: "chunk", role: "prof", text: "jour" }))
+    .toEqual([{ role: "prof", text: "Bonjour" }]);
+});
+test("un changement de rôle ouvre un nouveau message", () => {
+  expect(run({ type: "chunk", role: "user", text: "Salut" }, { type: "chunk", role: "prof", text: "Bonjour" })).toHaveLength(2);
+});
+test("une fin de tour sépare deux réponses du prof", () => {
+  expect(run({ type: "chunk", role: "prof", text: "A" }, { type: "turnEnd" }, { type: "chunk", role: "prof", text: "B" })).toHaveLength(2);
+});
+test("un texte envoyé pendant que le prof parle est marqué interruption", () => {
+  const ms = run({ type: "chunk", role: "prof", text: "Donc" }, { type: "sent", text: "Attends", whileSpeaking: true }, { type: "interrupted" });
+  expect(ms[1]).toEqual({ role: "user", text: "Attends", interrupted: true });
+});
+test("après une interruption par texte, la question vocale suivante n'est pas marquée", () => {
+  const ms = run(
+    { type: "sent", text: "Attends", whileSpeaking: true }, { type: "interrupted" },
+    { type: "chunk", role: "prof", text: "Oui" }, { type: "turnEnd" },
+    { type: "chunk", role: "user", text: "Merci" },
+  );
+  expect(ms[2].interrupted).toBeUndefined();
+});
+test("une interruption vocale marque le message vocal suivant", () => {
+  const ms = run({ type: "chunk", role: "prof", text: "Donc" }, { type: "interrupted" }, { type: "chunk", role: "user", text: "Attends" });
+  expect(ms[1]).toEqual({ role: "user", text: "Attends", interrupted: true });
+});
+test("un texte envoyé quand le prof se tait n'est pas une interruption", () => {
+  expect(run({ type: "sent", text: "Question", whileSpeaking: false })[0].interrupted).toBeUndefined();
+});
+test("le début d'un message est débarrassé des espaces", () => {
+  expect(run({ type: "chunk", role: "prof", text: "  Bonjour" })[0].text).toBe("Bonjour");
+});
