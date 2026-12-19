@@ -5,12 +5,18 @@ export interface PlaybackClock {
   isPlaying(): boolean;
 }
 
+/** Délai maximal d'attente de la voix pour un dessin demandé en silence (s). */
+export const VOICE_WAIT_SEC = 4;
+
 /**
  * File de commandes de dessin calée sur la lecture audio : chaque élément part
- * quand la voix a fini de jouer tout l'audio reçu avant lui.
+ * quand la voix a fini de jouer tout l'audio reçu avant lui. Un dessin demandé
+ * alors que rien ne joue (souvent en début de réponse) attend que la voix démarre,
+ * au plus VOICE_WAIT_SEC.
  */
 export class DrawQueue<T> {
-  private items: { at: number; item: T }[] = [];
+  /** `at` null : en attente du démarrage de la voix, au plus tard à `deadline`. */
+  private items: { at: number | null; deadline: number; item: T }[] = [];
   private lastStamp = 0;
 
   private clock: PlaybackClock;
@@ -28,14 +34,27 @@ export class DrawQueue<T> {
   }
 
   push(item: T): void {
-    const target = this.clock.isPlaying() ? this.clock.enqueuedEnd() + this.offsetSec : this.clock.now();
-    this.lastStamp = Math.max(this.lastStamp, target);
-    this.items.push({ at: this.lastStamp, item });
+    if (!this.clock.isPlaying()) {
+      this.items.push({ at: null, deadline: this.clock.now() + VOICE_WAIT_SEC, item });
+      return;
+    }
+    this.lastStamp = Math.max(this.lastStamp, this.clock.enqueuedEnd() + this.offsetSec);
+    this.items.push({ at: this.lastStamp, deadline: Infinity, item });
   }
 
   tick(): void {
     const now = this.clock.now();
-    while (this.items.length > 0 && this.items[0].at <= now) this.execute(this.items.shift()!.item);
+    while (this.items.length > 0) {
+      const head = this.items[0];
+      if (head.at === null) {
+        if (this.clock.isPlaying()) head.at = now + Math.max(0, this.offsetSec);
+        else if (now >= head.deadline) head.at = now;
+        else return;
+      }
+      if (head.at > now) return;
+      this.items.shift();
+      this.execute(head.item);
+    }
   }
 
   clear(): T[] {

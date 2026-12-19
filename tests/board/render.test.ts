@@ -53,3 +53,9 @@ test("une formule plus large que la colonne est réduite", async () => {
   expect(r.size.width).toBeLessThanOrEqual(560);
   expect((r.elements[0] as any).width).toBeLessThanOrEqual(560);
 });
+test("une formule garde la taille naturelle de son SVG (pour l'écrire progressivement)", async () => {
+  const r = await renderCommand({ type: "write_formula", id: "f", latex: "x^2" }, ctx);
+  const img = r.elements.find((e: any) => e.type === "image") as any;
+  expect(img.customData.natural[0]).toBeGreaterThanOrEqual(img.width);
+  expect(img.customData.natural[1]).toBeGreaterThanOrEqual(img.height);
+});

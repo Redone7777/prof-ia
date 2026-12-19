@@ -14,3 +14,8 @@ test("le prompt impose la séparation oral / tableau", () => {
   expect(SYSTEM_PROMPT).toMatch(/highlight/);
   expect(SYSTEM_PROMPT).toMatch(/avant/i);
 });
+test("le prompt impose un débit posé et des formules dites en français parlé", () => {
+  expect(SYSTEM_PROMPT).toMatch(/lentement/i);
+  expect(SYSTEM_PROMPT).toMatch(/au carré/);
+  expect(SYSTEM_PROMPT).toMatch(/jamais de symboles/i);
+});

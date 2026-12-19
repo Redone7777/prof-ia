@@ -106,3 +106,15 @@ test("après cancelPending, les nouvelles commandes s'exécutent normalement", a
   engine.cancelPending();
   expect((await engine.apply({ type: "write_step", id: "s", number: 1, text: "a" })).ok).toBe(true);
 });
+import { animationFor } from "../../src/board/BoardEngine.ts";
+test("rythme d'écriture : une formule s'écrit, à une vitesse de main", () => {
+  const a = animationFor({ type: "write_formula", id: "f", latex: "x" }, [{ id: "a", version: 1, type: "image", width: 300, height: 40 }]);
+  expect(a.mode).toBe("write");
+  expect(a.ms).toBeGreaterThanOrEqual(1800);
+});
+test("rythme d'écriture : un texte de 30 lettres prend environ 2 s", () => {
+  const a = animationFor({ type: "write_text", id: "t", text: "x", style: "title" }, [{ id: "a", version: 1, type: "text", text: "a".repeat(30) }]);
+  expect(a.mode).toBe("write");
+  expect(a.ms).toBeGreaterThanOrEqual(1800);
+  expect(a.ms).toBeLessThanOrEqual(2600);
+});

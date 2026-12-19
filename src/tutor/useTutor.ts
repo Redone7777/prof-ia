@@ -21,6 +21,13 @@ const MIC_ERROR = "Micro indisponible : tu peux écrire ta question.";
 const IMAGE_ERROR = "Impossible de lire cette image. Essaie une photo en JPEG ou PNG.";
 
 class NoSession extends Error {}
+
+/** Journal de synchro (dev) : window.__tutorLog. */
+function trace(player: AudioPlayer | null, what: string, detail = "") {
+  if (!import.meta.env.DEV) return;
+  const w = window as unknown as { __tutorLog?: unknown[] };
+  (w.__tutorLog ??= []).push({ t: Math.round(performance.now()), audioNow: player ? +player.now().toFixed(2) : null, audioEnd: player ? +player.enqueuedEnd().toFixed(2) : null, what, detail });
+}
 type Capture = Awaited<ReturnType<typeof startCapture>>;
 
 function commandId(cmd: BoardCommand): string {
@@ -69,6 +76,7 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
 
   const handleEvent = useCallback((e: LiveEvent) => {
     const s = r.current;
+    trace(s.player, e.type, e.type === "toolCall" ? e.calls.map((c) => c.name + ":" + String((c.args as { id?: string })?.id ?? "")).join(",") : e.type === "audio" ? String(e.data.length) : "text" in e ? e.text : "");
     switch (e.type) {
       case "audio":
         if (s.awaitingAudio) {
@@ -146,6 +154,7 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
           s.player = new AudioPlayer();
           s.queue = new DrawQueue<BoardCommand>(s.player, (cmd) => {
             s.pendingIds.shift();
+            trace(s.player, "draw", cmd.type + ":" + ("id" in cmd ? cmd.id : ""));
             void engineRef.current?.apply(cmd).then((res) => {
               if (!res.ok) console.warn("[tableau]", res.error);
             });

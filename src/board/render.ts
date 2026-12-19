@@ -48,7 +48,7 @@ function svgImage(latex: string, x: number, y: number, maxWidth: number): { elem
   const id = `tex-${Date.now().toString(36)}-${fileCounter++}` as BinaryFileData["id"];
   const dataURL = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}` as BinaryFileData["dataURL"];
   return {
-    element: { type: "image", fileId: id, x, y, width, height } as Skeleton,
+    element: { type: "image", fileId: id, x, y, width, height, customData: { natural: [tex.width, tex.height] } } as Skeleton,
     file: { id, dataURL, mimeType: "image/svg+xml", created: Date.now() } as BinaryFileData,
     width,
     height,

@@ -19,13 +19,47 @@ test("attend la fin de l'audio déjà reçu", () => {
   expect(done).toEqual(["A"]);
 });
 
-test("exécute tout de suite si rien ne joue", () => {
+test("si rien ne joue, attend que la voix démarre", () => {
   const { clock, done, q } = setup();
   clock.playing = false;
   clock.t = 5;
   q.push("A");
+  q.push("B");
+  clock.t = 6;
+  q.tick();
+  expect(done).toEqual([]);
+  clock.playing = true;
+  clock.end = 9;
+  q.tick();
+  expect(done).toEqual(["A", "B"]);
+});
+
+test("si la voix ne vient pas, dessine quand même après le délai de garde", () => {
+  const { clock, done, q } = setup();
+  clock.playing = false;
+  clock.t = 5;
+  q.push("A");
+  clock.t = 8.9;
+  q.tick();
+  expect(done).toEqual([]);
+  clock.t = 9;
   q.tick();
   expect(done).toEqual(["A"]);
+});
+
+test("un dessin reçu pendant la voix passe après ceux qui attendaient la voix", () => {
+  const { clock, done, q } = setup();
+  clock.playing = false;
+  clock.t = 5;
+  q.push("A");
+  clock.playing = true;
+  clock.end = 8;
+  q.push("B");
+  q.tick();
+  expect(done).toEqual(["A"]);
+  clock.t = 8;
+  q.tick();
+  expect(done).toEqual(["A", "B"]);
 });
 
 test("préserve l'ordre même si enqueuedEnd recule", () => {

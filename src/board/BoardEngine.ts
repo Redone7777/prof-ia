@@ -35,11 +35,15 @@ function summarize(cmd: BlockCommand): string {
   }
 }
 
-function animationFor(cmd: BlockCommand, elements: El[]): { mode: AnimationMode; ms: number } {
+/** Vitesse d'écriture d'une main au tableau : ~14 lettres/s, ~140 px/s de formule. */
+const MS_PER_CHAR = 70;
+const MS_PER_FORMULA_PX = 7;
+
+export function animationFor(cmd: BlockCommand, elements: El[]): { mode: AnimationMode; ms: number } {
   const chars = elements.reduce((n, e) => n + (e.type === "text" ? String(e.originalText ?? e.text ?? "").length : 0), 0);
   if (cmd.type === "draw_diagram") return { mode: "fade", ms: clampMs(150 * elements.length) };
-  if (cmd.type === "write_formula" || elements.some((e) => e.type === "image")) return { mode: "fade", ms: 700 };
-  return { mode: "type", ms: clampMs(40 * chars) };
+  const imagePx = elements.reduce((n, e) => n + (e.type === "image" ? Number(e.width) : 0), 0);
+  return { mode: "write", ms: Math.max(500, Math.min(4000, MS_PER_CHAR * chars + MS_PER_FORMULA_PX * imagePx)) };
 }
 
 function bounds(elements: El[]): Box {

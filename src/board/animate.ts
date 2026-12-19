@@ -1,6 +1,7 @@
 import type { BoardApi } from "./BoardEngine.ts";
 
-export type AnimationMode = "type" | "fade" | "grow";
+/** write : écrit comme à la main (texte lettre par lettre, formule de gauche à droite). */
+export type AnimationMode = "write" | "fade" | "grow";
 type El = Record<string, any> & { id: string; version: number };
 
 interface Running {
@@ -19,7 +20,14 @@ let versionBump = 1;
 export function frameOf(final: El, mode: AnimationMode, p: number): El {
   const out: El = { ...final, version: final.version + versionBump++, versionNonce: Math.floor(Math.random() * 2 ** 31) };
   if (p >= 1) return out;
-  if (mode === "type" && final.type === "text") {
+  if (mode === "write" && final.type === "image" && final.customData?.natural) {
+    const [nw, nh] = final.customData.natural as [number, number];
+    const q = Math.max(0.01, p);
+    out.width = final.width * q;
+    out.crop = { x: 0, y: 0, width: nw * q, height: nh, naturalWidth: nw, naturalHeight: nh };
+    return out;
+  }
+  if (mode === "write" && final.type === "text") {
     const full: string = final.originalText ?? final.text;
     const chars = Math.round(full.length * p);
     out.text = final.text.slice(0, chars);
