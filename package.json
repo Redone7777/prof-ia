@@ -1,0 +1,32 @@
+{
+  "name": "prof-ia",
+  "version": "1.0.0",
+  "scripts": {
+    "test": "vitest run",
+    "dev": "concurrently -k -n web,api \"vite\" \"node --watch server/index.ts\"",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit"
+  },
+  "type": "module",
+  "private": true,
+  "dependencies": {
+    "@excalidraw/excalidraw": "^0.18.1",
+    "@excalidraw/mermaid-to-excalidraw": "^3.6.0",
+    "@google/genai": "^3.12.0",
+    "@hono/node-server": "^2.1.13",
+    "hono": "^5.0.3",
+    "mathjax-full": "^3.2.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^18.3.33",
+    "@types/react-dom": "^18.3.7",
+    "@vitejs/plugin-react": "^6.3.1",
+    "concurrently": "^10.1.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}
