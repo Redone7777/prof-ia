@@ -18,6 +18,8 @@ export interface EngineDeps {
   animate?: boolean;
 }
 
+const CANCEL = Symbol("annulé");
+const CANCELLED: ApplyResult = { ok: false, error: "annulé (interruption)" };
 const MARK_LABEL = { circle: "entouré", underline: "souligné", arrow: "pointé" } as const;
 const boardId = (e: El): string | undefined => e.customData?.boardId;
 const clampMs = (ms: number) => Math.max(300, Math.min(2500, ms));
@@ -56,6 +58,8 @@ export class BoardEngine {
   private registry = new Map<string, BoardItem>();
   private listeners = new Set<(items: BoardItem[]) => void>();
   private chain: Promise<unknown> = Promise.resolve();
+  private epoch = 0;
+  private backlog = 0;
 
   constructor(deps: EngineDeps) {
     this.deps = deps;
@@ -76,32 +80,49 @@ export class BoardEngine {
     this.animator.finishAll();
   }
 
+  /** Commandes reçues pas encore terminées (en cours comprise). */
+  get pending(): number {
+    return this.backlog;
+  }
+
+  /** Interruption : termine l'animation en cours et abandonne toutes les commandes pas encore dessinées. */
+  cancelPending(): void {
+    this.epoch++;
+    this.animator.finishAll();
+  }
+
   /** Les commandes s'exécutent une par une, dans l'ordre d'appel. */
   apply(cmd: BoardCommand): Promise<ApplyResult> {
-    const run = this.chain.then(() => this.run(cmd));
+    const epoch = this.epoch;
+    this.backlog++;
+    const run = this.chain
+      .then(() => (epoch === this.epoch ? this.run(cmd, epoch) : CANCELLED))
+      .finally(() => this.backlog--);
     this.chain = run.catch(() => undefined);
     return run;
   }
 
-  private async run(cmd: BoardCommand): Promise<ApplyResult> {
+  private async run(cmd: BoardCommand, epoch: number): Promise<ApplyResult> {
     try {
       if (cmd.type === "clear_board") this.clear();
-      else if (cmd.type === "highlight") return await this.highlight(cmd);
-      else await this.block(cmd, cmd.id);
+      else if (cmd.type === "highlight") return await this.highlight(cmd, epoch);
+      else await this.block(cmd, cmd.id, epoch);
       return { ok: true };
     } catch (err) {
+      if (err === CANCEL) return CANCELLED;
       return { ok: false, error: err instanceof Error ? err.message : String(err) };
     } finally {
       this.emit();
     }
   }
 
-  private async block(cmd: BlockCommand, id: string, after?: string): Promise<Box> {
+  private async block(cmd: BlockCommand, id: string, epoch: number, after?: string): Promise<Box> {
     const rendered = await renderCommand(cmd, {
       measure: this.deps.measure,
       columnWidth: this.layout.cfg.columnWidth,
       parseMermaid: this.deps.parseMermaid,
     });
+    this.check(epoch);
     const converted = this.deps.convert(rendered.elements, { regenerateIds: true }) as El[];
     if (converted.length === 0) throw new Error(`rien à dessiner pour ${id}`);
     const local = bounds(converted);
@@ -132,7 +153,7 @@ export class BoardEngine {
     return box;
   }
 
-  private async highlight(cmd: Extract<BoardCommand, { type: "highlight" }>): Promise<ApplyResult> {
+  private async highlight(cmd: Extract<BoardCommand, { type: "highlight" }>, epoch: number): Promise<ApplyResult> {
     const target = this.registry.get(cmd.targetId);
     if (!target) return { ok: false, error: `élément inconnu : ${cmd.targetId}` };
     const hlId = `${cmd.targetId}-hl`;
@@ -141,7 +162,8 @@ export class BoardEngine {
     await this.draw(scene, tag(this.deps.convert(renderHighlight(cmd.kind, target.box), { regenerateIds: true })), [], { mode: "grow", ms: 600 });
     target.summary = `${target.summary.replace(/ · (entouré|souligné|pointé)$/, "")} · ${MARK_LABEL[cmd.kind]}`;
     if (cmd.note) {
-      await this.block({ type: "write_text", id: `${cmd.targetId}-note`, text: cmd.note, style: "note" }, `${cmd.targetId}-note`, cmd.targetId);
+      this.check(epoch);
+      await this.block({ type: "write_text", id: `${cmd.targetId}-note`, text: cmd.note, style: "note" }, `${cmd.targetId}-note`, epoch, cmd.targetId);
     }
     return { ok: true };
   }
@@ -153,6 +175,10 @@ export class BoardEngine {
     this.deps.api.updateScene({ elements: [...kept, ...initial] as unknown as ExcalidrawElement[], captureUpdate: "NEVER" as any });
     this.deps.api.scrollToContent(fresh as unknown as ExcalidrawElement[], { animate: true, fitToContent: false });
     if (animate) await this.animator.play(fresh, anim.mode, anim.ms);
+  }
+
+  private check(epoch: number) {
+    if (epoch !== this.epoch) throw CANCEL;
   }
 
   private scene(): El[] {

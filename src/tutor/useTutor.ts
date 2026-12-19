@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { parseToolCall } from "../../shared/tools.ts";
 import { startCapture } from "../audio/capture.ts";
+import { MicSwitch } from "../audio/micSwitch.ts";
 import { AudioPlayer } from "../audio/player.ts";
 import type { BoardEngine } from "../board/BoardEngine.ts";
 import type { BoardCommand, BoardItem } from "../board/types.ts";
 import { LiveSession, type LiveEvent } from "../live/session.ts";
 import { DrawQueue } from "../sync/drawQueue.ts";
 import { toJpegBase64 } from "./image.ts";
+import { SessionSlot } from "./sessionSlot.ts";
+import { checkCommand } from "./toolGate.ts";
 import { initialTranscript, transcriptReducer } from "./transcript.ts";
 
 export type { ChatMessage } from "./transcript.ts";
@@ -15,6 +18,10 @@ export type TutorStatus = "idle" | "connecting" | "listening" | "explaining" | "
 
 const INTERRUPTED_MS = 1500;
 const MIC_ERROR = "Micro indisponible : tu peux écrire ta question.";
+const IMAGE_ERROR = "Impossible de lire cette image. Essaie une photo en JPEG ou PNG.";
+
+class NoSession extends Error {}
+type Capture = Awaited<ReturnType<typeof startCapture>>;
 
 function commandId(cmd: BoardCommand): string {
   return cmd.type === "highlight" ? `${cmd.targetId} (marquage)` : cmd.type === "clear_board" ? "effacement" : cmd.id;
@@ -33,11 +40,11 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
   const engineRef = useRef(engine);
   engineRef.current = engine;
   const r = useRef({
-    session: null as LiveSession | null,
+    slot: new SessionSlot<LiveSession>(),
     opening: null as Promise<LiveSession | null> | null,
+    mic: null as MicSwitch<Capture> | null,
     player: null as AudioPlayer | null,
     queue: null as DrawQueue<BoardCommand> | null,
-    capture: null as { stop(): void; level(): number } | null,
     pendingIds: [] as string[],
     questionAt: 0,
     awaitingAudio: false,
@@ -77,18 +84,24 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
             console.warn("[outil refusé]", parsed.error);
             return { id: c.id, name: c.name, response: { error: parsed.error } };
           }
+          const known = new Set([...(engineRef.current?.items() ?? []).map((i) => i.id), ...s.pendingIds]);
+          const refused = checkCommand(parsed.command, known);
+          if (refused) {
+            console.warn("[outil refusé]", refused);
+            return { id: c.id, name: c.name, response: { error: refused } };
+          }
           s.pendingIds.push(commandId(parsed.command));
           s.queue?.push(parsed.command);
           return { id: c.id, name: c.name, response: { result: "programmé", ...boardSummary() } };
         });
-        s.session?.respondToTools(responses);
+        s.slot.current?.respondToTools(responses);
         break;
       }
       case "interrupted":
         s.player?.flush();
         s.queue?.clear();
         s.pendingIds = [];
-        engineRef.current?.finishAnimations();
+        engineRef.current?.cancelPending();
         s.interruptedUntil = performance.now() + INTERRUPTED_MS;
         dispatch({ type: "interrupted" });
         break;
@@ -105,11 +118,14 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
         break;
       case "closed":
       case "error":
-        s.capture?.stop();
-        s.capture = null;
+        s.mic?.stop();
         setMicOn(false);
-        s.session = null;
+        s.slot.drop(); // ferme aussi la socket (goAway) ; ses événements suivants sont ignorés
         s.connected = false;
+        s.player?.flush();
+        s.queue?.clear();
+        s.pendingIds = [];
+        engineRef.current?.cancelPending();
         setError(e.type === "closed" ? e.reason : e.message);
         setStatus("error");
         s.statusShown = "error";
@@ -119,7 +135,7 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
 
   const ensureSession = useCallback(async (): Promise<LiveSession | null> => {
     const s = r.current;
-    if (s.session) return s.session;
+    if (s.slot.current) return s.slot.current;
     if (s.opening) return s.opening;
     s.opening = (async () => {
       setStatus("connecting");
@@ -136,11 +152,15 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
           }, (opts.syncOffsetMs ?? 0) / 1000);
         }
         await s.player.resume();
-        s.session = await LiveSession.open(handleEvent);
+        const gen = s.slot.begin();
+        const session = await LiveSession.open((e) => {
+          if (s.slot.isCurrent(gen)) handleEvent(e);
+        });
+        if (!s.slot.attach(gen, session)) return null;
         s.connected = true;
         setStatus("listening");
         s.statusShown = "listening";
-        return s.session;
+        return session;
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
         setStatus("error");
@@ -159,7 +179,7 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     const loop = () => {
       const s = r.current;
       s.queue?.tick();
-      setPendingDraws(s.queue?.pending ?? 0);
+      setPendingDraws((s.queue?.pending ?? 0) + (engineRef.current?.pending ?? 0));
       if (s.connected) {
         const next: TutorStatus = performance.now() < s.interruptedUntil
           ? "interrupted"
@@ -175,30 +195,31 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     return () => cancelAnimationFrame(frame);
   }, []);
 
+  const ensureRef = useRef(ensureSession);
+  ensureRef.current = ensureSession;
+
   useEffect(() => () => {
-    r.current.capture?.stop();
-    r.current.session?.close();
+    r.current.mic?.stop();
+    r.current.slot.drop();
   }, []);
 
   const toggleMic = useCallback(async () => {
     const s = r.current;
-    if (s.capture) {
-      s.capture.stop();
-      s.capture = null;
-      s.session?.endAudio();
-      setMicOn(false);
-      return;
-    }
-    const session = await ensureSession();
-    if (!session) return;
+    s.mic ??= new MicSwitch<Capture>(async () => {
+      if (!(await ensureRef.current())) throw new NoSession();
+      return startCapture((b64) => s.slot.current?.sendAudio(b64));
+    });
     try {
-      s.capture = await startCapture((b64) => s.session?.sendAudio(b64));
-      setMicOn(true);
+      const on = await s.mic.toggle();
+      setMicOn(on);
+      if (!on) s.slot.current?.endAudio();
     } catch (err) {
+      setMicOn(false);
+      if (err instanceof NoSession) return; // l'erreur de connexion est déjà affichée
       console.warn("[micro]", err);
       setError(MIC_ERROR);
     }
-  }, [ensureSession]);
+  }, []);
 
   const sendText = useCallback(async (text: string) => {
     const t = text.trim();
@@ -212,9 +233,17 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
   }, [ensureSession]);
 
   const sendImage = useCallback(async (file: File) => {
+    let jpeg: string;
+    try {
+      jpeg = await toJpegBase64(file);
+    } catch (err) {
+      console.warn("[photo]", err);
+      setError(IMAGE_ERROR);
+      return;
+    }
     const session = await ensureSession();
     if (!session) return;
-    session.sendImage(await toJpegBase64(file));
+    session.sendImage(jpeg);
     dispatch({ type: "sent", text: "(photo de l'énoncé envoyée)", whileSpeaking: !!r.current.player?.isPlaying() });
     r.current.questionAt = performance.now();
     r.current.awaitingAudio = true;
@@ -222,15 +251,14 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
   }, [ensureSession]);
 
   const reconnect = useCallback(async () => {
-    r.current.session?.close();
-    r.current.session = null;
+    r.current.slot.drop();
     r.current.connected = false;
     await ensureSession();
   }, [ensureSession]);
 
   const level = useCallback(() => {
     const s = r.current;
-    return s.player?.isPlaying() ? s.player.level() : (s.capture?.level() ?? 0);
+    return s.player?.isPlaying() ? s.player.level() : (s.mic?.active?.level() ?? 0);
   }, []);
 
   return { status, messages: transcript.messages, latencyMs, micOn, boardItems, pendingDraws, error, toggleMic, sendText, sendImage, reconnect, level };

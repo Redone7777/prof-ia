@@ -41,3 +41,15 @@ test("renderHighlight underline passe sous la cible", () => {
   const [e] = renderHighlight("underline", { x: 100, y: 100, width: 200, height: 40 }) as any[];
   expect(e.y).toBeGreaterThan(140);
 });
+
+test("une étape avec un long TeX est réduite à la largeur de colonne", async () => {
+  const r = await renderCommand({ type: "write_step", id: "s", number: 3, text: "Les solutions sont $x_1 = \\frac{8-4}{4} = 1$ et $x_2 = \\frac{8+4}{4} = 3$ donc $S = \\{1; 3\\}$" }, ctx);
+  expect(r.size.width).toBeLessThanOrEqual(560);
+  const img = r.elements.find((e: any) => e.type === "image") as any;
+  expect(img.x + img.width).toBeLessThanOrEqual(560);
+});
+test("une formule plus large que la colonne est réduite", async () => {
+  const r = await renderCommand({ type: "write_formula", id: "f", latex: "a+b+c+d+e+f+g+h+i+j+k+l+m+n+o+p+q+r+s+t+u+v+w+x+y+z+a+b+c+d+e+f+g+h" }, ctx);
+  expect(r.size.width).toBeLessThanOrEqual(560);
+  expect((r.elements[0] as any).width).toBeLessThanOrEqual(560);
+});

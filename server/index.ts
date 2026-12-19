@@ -18,4 +18,5 @@ app.get("/api/token", async (c) => {
   }
 });
 
-serve({ fetch: app.fetch, port: PORT }, () => console.log(`API sur http://localhost:${PORT}`));
+// Uniquement en local : sinon n'importe quelle machine du réseau pourrait obtenir des jetons sur ta clé.
+serve({ fetch: app.fetch, port: PORT, hostname: "127.0.0.1" }, () => console.log(`API sur http://127.0.0.1:${PORT}`));

@@ -85,3 +85,24 @@ test("la note d'un highlight se place juste sous sa cible et décale la suite", 
   const step3Els = api.getSceneElements().filter((e: any) => e.customData?.boardId === "step-3");
   expect(Math.min(...step3Els.map((e: any) => e.y))).toBeCloseTo(byId["step-3"].y, 0);
 });
+
+test("cancelPending abandonne les commandes en attente dans le moteur (interruption)", async () => {
+  const api = fakeApi();
+  const engine = new BoardEngine({ ...deps(api), animate: true } as any);
+  const a = engine.apply({ type: "write_step", id: "step-1", number: 1, text: "un texte assez long pour animer" });
+  const b = engine.apply({ type: "write_step", id: "step-2", number: 2, text: "suite" });
+  expect(engine.pending).toBe(2);
+  await new Promise((r) => setTimeout(r, 50));
+  engine.cancelPending();
+  expect((await a).ok).toBe(true);
+  expect((await b).ok).toBe(false);
+  expect(engine.items().map((i) => i.id)).toEqual(["step-1"]);
+  expect(engine.pending).toBe(0);
+});
+
+test("après cancelPending, les nouvelles commandes s'exécutent normalement", async () => {
+  const api = fakeApi();
+  const engine = new BoardEngine(deps(api) as any);
+  engine.cancelPending();
+  expect((await engine.apply({ type: "write_step", id: "s", number: 1, text: "a" })).ok).toBe(true);
+});

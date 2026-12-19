@@ -38,8 +38,13 @@ export function splitTex(text: string): string | null {
 }
 
 let fileCounter = 0;
-function svgImage(latex: string, x: number, y: number): { element: Skeleton; file: BinaryFileData; width: number; height: number } {
-  const { svg, width, height } = texToSvg(latex);
+/** Formule en image ; réduite proportionnellement si elle dépasse maxWidth. */
+function svgImage(latex: string, x: number, y: number, maxWidth: number): { element: Skeleton; file: BinaryFileData; width: number; height: number } {
+  const tex = texToSvg(latex);
+  const scale = Math.min(1, maxWidth / tex.width);
+  const { svg } = tex;
+  const width = Math.floor(tex.width * scale);
+  const height = Math.ceil(tex.height * scale);
   const id = `tex-${Date.now().toString(36)}-${fileCounter++}` as BinaryFileData["id"];
   const dataURL = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}` as BinaryFileData["dataURL"];
   return {
@@ -75,14 +80,14 @@ export async function renderCommand(cmd: BlockCommand, ctx: RenderContext): Prom
       } as Skeleton;
       const tex = splitTex(cmd.text);
       if (tex) {
-        const img = svgImage(tex, STEP_INDENT, 0);
+        const img = svgImage(tex, STEP_INDENT, 0, W - STEP_INDENT);
         return result([badge, img.element], [img.file], STEP_INDENT + img.width, Math.max(34, img.height));
       }
       const t = textBlock(cmd.text, STEP_INDENT, 0, STEP_SIZE, W - STEP_INDENT, ctx);
       return result([badge, t.element], [], STEP_INDENT + t.width, Math.max(34, t.height));
     }
     case "write_formula": {
-      const img = svgImage(cmd.latex, 0, 0);
+      const img = svgImage(cmd.latex, 0, 0, W);
       return result([img.element], [img.file], img.width, img.height);
     }
     case "write_text": {
