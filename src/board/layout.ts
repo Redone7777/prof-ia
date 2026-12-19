@@ -44,7 +44,7 @@ export class Layout {
     if (existing) return this.resize(id, existing, width, size.height);
 
     const { originY, columnHeight, blockGap } = this.cfg;
-    let column = this.columns[this.columns.length - 1];
+    let column: string[] | undefined = this.columns[this.columns.length - 1];
     let y = originY;
     if (column && column.length > 0) {
       const last = this.boxes.get(column[column.length - 1])!;

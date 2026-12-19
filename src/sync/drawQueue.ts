@@ -13,11 +13,15 @@ export class DrawQueue<T> {
   private items: { at: number; item: T }[] = [];
   private lastStamp = 0;
 
-  constructor(
-    private clock: PlaybackClock,
-    private execute: (item: T) => void,
-    private offsetSec = 0,
-  ) {}
+  private clock: PlaybackClock;
+  private execute: (item: T) => void;
+  private offsetSec: number;
+
+  constructor(clock: PlaybackClock, execute: (item: T) => void, offsetSec = 0) {
+    this.clock = clock;
+    this.execute = execute;
+    this.offsetSec = offsetSec;
+  }
 
   get pending(): number {
     return this.items.length;
