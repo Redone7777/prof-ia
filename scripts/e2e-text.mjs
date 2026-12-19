@@ -10,14 +10,14 @@ const logs = [];
 page.on("pageerror", (e) => logs.push(`PAGEERR ${e.message}`));
 page.on("console", (m) => ["error", "warning"].includes(m.type()) && logs.push(`${m.type()} ${m.text()}`));
 await page.goto("http://localhost:5173/");
-await page.getByLabel("Question").fill(question);
-await page.getByRole("button", { name: "Envoyer" }).click();
+await page.getByLabel("Écrire une question").fill(question);
+await page.getByRole("button", { name: "Envoyer", exact: true }).click();
 const t0 = Date.now();
 for (let i = 1; i <= seconds / 5; i++) {
   await page.waitForTimeout(5000);
-  const status = await page.getByTestId("status").textContent();
-  const items = await page.getByTestId("items").innerText();
-  console.log(`[${Math.round((Date.now() - t0) / 1000)}s] ${status} | éléments: ${items.split("\n").filter(Boolean).length}`);
+  const status = await page.getByTestId("status").getAttribute("data-status");
+  const items = await page.locator("[data-testid=items] li").count();
+  console.log(`[${Math.round((Date.now() - t0) / 1000)}s] ${status} | éléments: ${items}`);
   if (i === 2) await page.screenshot({ path: `${out}/e2e-10s.png` });
 }
 await page.screenshot({ path: `${out}/e2e-end.png` });

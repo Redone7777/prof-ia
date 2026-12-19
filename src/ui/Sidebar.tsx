@@ -1,0 +1,42 @@
+import { useEffect, useRef } from "react";
+import type { BoardItem } from "../board/types.ts";
+import type { ChatMessage } from "../tutor/useTutor.ts";
+
+export function Sidebar({ messages, items }: { messages: ChatMessage[]; items: BoardItem[] }) {
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
+  }, [messages]);
+
+  return (
+    <aside className="sidebar" aria-label="Conversation">
+      <div className="sidebar-head">
+        <h1>Conversation</h1>
+        <span>Transcription de la voix</span>
+      </div>
+      <div className="messages" ref={listRef} data-testid="messages">
+        {messages.length === 0 && <p className="empty">Pose une question à l'oral ou à l'écrit, ou envoie la photo d'un énoncé.</p>}
+        {messages.map((m, i) => (
+          <div key={i} className={`msg msg-${m.role}`}>
+            {m.interrupted && <span className="msg-tag">Interruption</span>}
+            <p>{m.text}</p>
+          </div>
+        ))}
+      </div>
+      <div className="board-state" data-testid="items">
+        <h2>Ce que le prof voit du tableau</h2>
+        {items.length === 0 ? (
+          <p className="empty">Tableau vide.</p>
+        ) : (
+          <ul>
+            {items.map((i) => (
+              <li key={i.id} className={/ · (entouré|souligné|pointé)$/.test(i.summary) ? "marked" : undefined}>
+                <b>{i.id}</b> · {i.summary}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </aside>
+  );
+}
