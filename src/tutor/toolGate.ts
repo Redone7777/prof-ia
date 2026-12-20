@@ -15,6 +15,20 @@ function texError(latex: string): string | null {
   }
 }
 
+/**
+ * Du code ou des mots dans une formule : le mode maths colle les mots et met en indice ce qui suit un « _ »
+ * (« CREATE INDEX idx_user » devient « CREATEINDEXidxᵤser »).
+ */
+function codeInMathError(latex: string): string | null {
+  const bare = latex
+    .replace(/\\(?:begin|end)\{[^{}]*\}(?:\{[^{}]*\})?/g, "&")
+    .replace(/\\(?:text|math|operatorname)[a-z]*\{[^{}]*\}/g, "&")
+    .replace(/\\[a-zA-Z]+/g, "&");
+  return /[A-Za-z]{3,} +[A-Za-z]{3,}|[A-Za-z]{2,}_[A-Za-z]{2,}/.test(bare)
+    ? `ce n'est pas une formule de maths, les mots s'afficheraient collés : ${latex}. Écris du code, du SQL ou une commande avec write_code ; des mots dans une formule se mettent dans \\text{…}.`
+    : null;
+}
+
 function tooLong(what: string, text: string, max: number): string | null {
   const n = [...text].length;
   return n > max
@@ -61,11 +75,12 @@ export function checkCommand(cmd: BoardCommand, known: Set<string>): string | nu
       }
       return cmd.note ? plainTextError("note", cmd.note, LIMITS.note) : null;
     case "write_formula":
-      return texError(cmd.latex);
+      return codeInMathError(cmd.latex) ?? texError(cmd.latex);
     case "write_step": {
       const text = stepText(cmd.text);
       const tex = splitTex(text);
-      return (tex ? texError(tex) : null) ?? tooLong("étape", text.replace(/\$[^$]+\$/g, "xxxx"), LIMITS.step);
+      const code = (text.match(/\$[^$]+\$/g) ?? []).map((m) => codeInMathError(m.slice(1, -1))).find(Boolean);
+      return code ?? (tex ? texError(tex) : null) ?? tooLong("étape", text.replace(/\$[^$]+\$/g, "xxxx"), LIMITS.step);
     }
     case "write_text":
       return plainTextError(STYLE_NAME[cmd.style], cmd.text, LIMITS[cmd.style]);

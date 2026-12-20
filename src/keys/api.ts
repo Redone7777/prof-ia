@@ -11,8 +11,12 @@ export const listKeys = () => call<KeyInfo[]>("/api/keys");
 export const addKey = (key: string) => call<KeyInfo[]>("/api/keys", { method: "POST", body: JSON.stringify({ key }) });
 export const removeKey = (id: string) => call<KeyInfo[]>(`/api/keys/${encodeURIComponent(id)}`, { method: "DELETE" });
 
+/** Émis quand l'état des clés change sans passer par le panneau (bascule automatique). */
+export const KEYS_CHANGED = "prof-ia:keys-changed";
+
 /** Signale une clé épuisée ou refusée ; renvoie s'il reste une autre clé utilisable. */
 export async function reportKeyFailure(id: string, failure: KeyFailure): Promise<boolean> {
   const r = await call<{ next: boolean }>(`/api/keys/${encodeURIComponent(id)}/failed`, { method: "POST", body: JSON.stringify({ failure }) });
+  window.dispatchEvent(new Event(KEYS_CHANGED));
   return r.next;
 }

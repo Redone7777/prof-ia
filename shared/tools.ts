@@ -25,7 +25,7 @@ export const TOOL_DECLARATIONS: FunctionDeclaration[] = [
     text: str("Contenu court de l'étape. Les maths peuvent être en TeX entre $…$."),
     color: COLOR,
   }, ["id", "number", "text"]),
-  tool("write_formula", "Écrit une formule mathématique mise en valeur.", {
+  tool("write_formula", "Écrit une formule mathématique mise en valeur. Uniquement des maths : pour du code ou du SQL, write_code.", {
     id: ID,
     latex: str("Formule en LaTeX, sans délimiteurs $."),
     color: COLOR,
@@ -36,10 +36,10 @@ export const TOOL_DECLARATIONS: FunctionDeclaration[] = [
     style: { type: Type.STRING, enum: ["keyword", "note", "title"], description: "keyword = encadré, note = annotation, title = titre." },
     color: COLOR,
   }, ["id", "text", "style"]),
-  tool("write_code", "Écrit un court bloc de code.", {
+  tool("write_code", "Écrit un court bloc de code, une requête SQL ou une commande.", {
     id: ID,
     code: str("Le code, avec ses retours à la ligne."),
-    language: str("Langage, par ex. python."),
+    language: str("Langage, par ex. python ou sql."),
   }, ["id", "code", "language"]),
   tool("draw_diagram", "Dessine un schéma : des nœuds (formes avec une étiquette) reliés par des flèches. Pour un arbre, un graphe, un automate, un réseau de Petri, un enchaînement d'étapes, une hiérarchie…", {
     id: ID,

@@ -47,3 +47,11 @@ test("un message envoyé avec une image garde sa vignette, même sans texte", ()
   expect(m).toEqual({ role: "user", text: "Résous l'exercice 2", image: "data:image/jpeg;base64,AAA" });
   expect(run({ type: "sent", text: "", image: "data:image/jpeg;base64,BBB", whileSpeaking: false })[0].image).toBe("data:image/jpeg;base64,BBB");
 });
+test("un appel d'outil récité par le prof, même coupé en morceaux, n'apparaît ni en direct ni à la réouverture", () => {
+  expect(run({ type: "chunk", role: "prof", text: "Long. *calls wri" }, { type: "chunk", role: "prof", text: "te_step* Avec" }, { type: "chunk", role: "prof", text: " un index" }))
+    .toEqual([{ role: "prof", text: "Long. Avec un index" }]);
+  expect(run({ type: "load", messages: [{ role: "prof", text: "Long. *calls write_step* Avec" }] })).toEqual([{ role: "prof", text: "Long. Avec" }]);
+});
+test("un appel récité dès le premier morceau du message est retiré aussi", () => {
+  expect(run({ type: "chunk", role: "prof", text: "Long. *calls write_step* Avec" }, { type: "turnEnd" })).toEqual([{ role: "prof", text: "Long. Avec" }]);
+});

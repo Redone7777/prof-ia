@@ -8,7 +8,7 @@ import type { BoardCommand, BoardItem } from "../board/types.ts";
 import { LiveSession, type LiveEvent } from "../live/session.ts";
 import { DrawQueue } from "../sync/drawQueue.ts";
 import { toJpegBase64, toThumbnail } from "./image.ts";
-import { CONTINUE_AFTER_MS, CONTINUE_PROMPT, shouldContinue } from "./continuation.ts";
+import { CONTINUE_AFTER_INTERRUPT_MS, CONTINUE_AFTER_MS, nextNudge, WRITE_PROMPT } from "./continuation.ts";
 import { SessionSlot } from "./sessionSlot.ts";
 import { checkCommand } from "./toolGate.ts";
 import { initialTranscript, transcriptReducer, type ChatMessage } from "./transcript.ts";
@@ -70,6 +70,9 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     /** Texte dit par le prof pendant son dernier tour, pour savoir s'il a fini (question finale). */
     turnText: "",
     turnDone: false,
+    /** Vrais appels d'outils pendant ce tour, et tour coupé par l'élève (ou un bruit). */
+    turnCalls: 0,
+    turnInterrupted: false,
     /** Relances automatiques depuis la dernière question de l'élève. */
     autoContinues: 0,
     /** Change à chaque signe de vie (voix du prof, élève, interruption) : annule une relance prévue. */
@@ -96,6 +99,7 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
   /**
    * Le prof a fini son tour : s'il s'est arrêté sans poser de question, son explication n'est pas
    * finie. On attend la fin de sa voix puis un court silence, et on le relance (message invisible).
+   * Même chose s'il a récité ses outils sans les appeler. Jamais si l'élève lui a dit d'arrêter.
    */
   const scheduleContinue = useCallback(() => {
     const s = r.current;
@@ -109,25 +113,30 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
       window.setTimeout(() => {
         const session = s.slot.current;
         if (s.activity !== seen || !session || s.player?.isPlaying()) return;
-        if (!shouldContinue(s.turnText, s.autoContinues)) return;
+        const studentText = messagesRef.current.filter((m) => m.role === "user").at(-1)?.text ?? "";
+        const nudge = nextNudge({ turnText: s.turnText, realCalls: s.turnCalls, autoCount: s.autoContinues, studentText });
+        if (!nudge) return;
         s.autoContinues++;
-        trace(s.player, "autoContinue", String(s.autoContinues));
-        session.sendText(CONTINUE_PROMPT);
-      }, CONTINUE_AFTER_MS);
+        trace(s.player, nudge === WRITE_PROMPT ? "autoWrite" : "autoContinue", String(s.autoContinues));
+        session.sendText(nudge);
+      }, s.turnInterrupted ? CONTINUE_AFTER_INTERRUPT_MS : CONTINUE_AFTER_MS);
     };
     window.setTimeout(check, 250);
   }, []);
 
   const handleEvent = useCallback((e: LiveEvent) => {
     const s = r.current;
+    if (s.turnDone && (e.type === "audio" || e.type === "toolCall")) {
+      // Le prof commence un nouveau tour.
+      s.turnText = "";
+      s.turnCalls = 0;
+      s.turnInterrupted = false;
+      s.turnDone = false;
+    }
     trace(s.player, e.type, e.type === "toolCall" ? e.calls.map((c) => c.name + ":" + String((c.args as { id?: string; target_id?: string })?.id ?? (c.args as { target_id?: string })?.target_id ?? "")).join(",") : e.type === "audio" ? String(e.data.length) : "text" in e ? e.text : e.type === "closed" ? e.reason : e.type === "error" ? e.message : "");
     switch (e.type) {
       case "audio":
         s.activity++;
-        if (s.turnDone) {
-          s.turnText = "";
-          s.turnDone = false;
-        }
         if (s.awaitingAudio) {
           setLatencyMs(Math.round(performance.now() - s.questionAt));
           s.awaitingAudio = false;
@@ -136,6 +145,8 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
         s.player?.enqueue(e.data);
         break;
       case "toolCall": {
+        s.activity++;
+        s.turnCalls += e.calls.length;
         const responses = e.calls.map((c) => {
           const parsed = parseToolCall(c.name, c.args);
           if (!parsed.ok) {
@@ -162,6 +173,7 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
         s.pendingIds = [];
         engineRef.current?.cancelPending();
         s.interruptedUntil = performance.now() + INTERRUPTED_MS;
+        s.turnInterrupted = true;
         s.activity++;
         dispatch({ type: "interrupted" });
         break;
@@ -387,6 +399,7 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     s.awaitingAudio = false;
     s.activity++;
     s.turnText = "";
+    s.turnCalls = 0;
     setError(null);
     setLatencyMs(null);
     setStatus("idle");

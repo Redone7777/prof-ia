@@ -50,3 +50,9 @@ test("le prompt encourage les couleurs et la mise en valeur (surligner, entourer
   expect(SYSTEM_PROMPT).toMatch(/marker/);
   expect(SYSTEM_PROMPT).toMatch(/surligne/);
 });
+test("le prompt : un outil s'appelle vraiment, du code va dans write_code, « arrête » arrête", () => {
+  expect(SYSTEM_PROMPT).toMatch(/appel de fonction/i);
+  expect(SYSTEM_PROMPT).toMatch(/jamais (dire|prononcer) le nom d'un outil/i);
+  expect(SYSTEM_PROMPT).toMatch(/SQL[^\n]*write_code/);
+  expect(SYSTEM_PROMPT).toMatch(/« arrête »/);
+});

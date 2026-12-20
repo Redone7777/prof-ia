@@ -1,3 +1,5 @@
+import { stripPhantomCalls } from "./continuation.ts";
+
 export interface ChatMessage {
   role: "user" | "prof";
   text: string;
@@ -28,21 +30,24 @@ export const initialTranscript: TranscriptState = { messages: [], lastRole: null
 const message = (role: ChatMessage["role"], text: string, interrupted: boolean): ChatMessage =>
   interrupted ? { role, text: text.trimStart(), interrupted } : { role, text: text.trimStart() };
 
+/** Texte affiché : sans les appels d'outils que le prof réciterait à l'oral. */
+const shown = (role: ChatMessage["role"], text: string) => (role === "prof" ? stripPhantomCalls(text) : text);
+
 /** Construit la transcription affichée à partir des événements de la session. */
 export function transcriptReducer(state: TranscriptState, action: TranscriptAction): TranscriptState {
   switch (action.type) {
     case "load":
-      return { ...initialTranscript, messages: action.messages.map((m) => ({ ...m })) };
+      return { ...initialTranscript, messages: action.messages.map((m) => ({ ...m, text: shown(m.role, m.text) })) };
     case "chunk": {
       const { messages } = state;
       if (state.lastRole === action.role && messages.length > 0) {
         const last = messages[messages.length - 1];
-        return { ...state, messages: [...messages.slice(0, -1), { ...last, text: last.text + action.text }] };
+        return { ...state, messages: [...messages.slice(0, -1), { ...last, text: shown(action.role, last.text + action.text) }] };
       }
       const flag = action.role === "user" && state.pendingInterrupt;
       return {
         ...state,
-        messages: [...messages, message(action.role, action.text, flag)],
+        messages: [...messages, message(action.role, shown(action.role, action.text), flag)],
         lastRole: action.role,
         pendingInterrupt: flag ? false : state.pendingInterrupt,
       };

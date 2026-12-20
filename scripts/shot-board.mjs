@@ -33,6 +33,13 @@ const BOARDS = {
     ] }],
     ["highlight", { target_id: "ast", kind: "marker", color: "green" }],
   ],
+  sql: [
+    ["write_text", { id: "title", text: "Les index SQL", style: "title", color: "blue" }],
+    ["write_step", { id: "s1", number: 1, text: "Sans index : lire toute la table" }],
+    ["write_code", { id: "c", code: "CREATE INDEX idx_user\nON users(email);", language: "sql" }],
+    ["write_text", { id: "n", text: "idx_user : raccourci vers email", style: "note", color: "green" }],
+    ["highlight", { target_id: "c", kind: "marker" }],
+  ],
   schemas: [
     ["draw_diagram", { id: "petri", nodes: [{ id: "p1", label: "P1 ●", shape: "circle" }, { id: "t", label: "T1" }, { id: "p2", label: "P2", shape: "circle" }], edges: [{ from: "p1", to: "t" }, { from: "t", to: "p2" }] }],
     ["draw_diagram", { id: "auto", color: "purple", nodes: [{ id: "q0", label: "q0", shape: "circle" }, { id: "q1", label: "q1 (final)", shape: "double_circle" }], edges: [{ from: "q0", to: "q1", label: "a" }, { from: "q1", to: "q1", label: "b" }] }],

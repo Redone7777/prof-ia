@@ -65,3 +65,12 @@ test("arbre syntaxique : étiquette trop longue ou TeX brut → refus", () => {
   expect(t("x".repeat(41))).toMatch(/trop longue/);
   expect(t("$\\frac{a}{b}$")).toMatch(/TeX/);
 });
+test("du code dans une formule est refusé et renvoyé vers write_code", () => {
+  for (const latex of ["CREATE INDEX idx_user ON users(email);", "SELECT nom FROM users", "user_id = 3"])
+    expect(checkCommand({ type: "write_formula", id: "f", latex }, known)).toMatch(/write_code/);
+  expect(checkCommand({ type: "write_step", id: "s", number: 1, text: "Créer : $CREATE INDEX idx_user$" }, known)).toMatch(/write_code/);
+});
+test("les vraies formules passent toujours", () => {
+  for (const latex of ["x = \\frac{4 \\pm 2}{2}", "v_{max} = 3", "\\text{prix total} = 3x", "\\mathrm{aire du disque} = \\pi r^2", "\\sin x + \\cos y", "\\begin{array}{ccc} a & b & c \\end{array}", "ab + cd = abc", "\\Gamma \\vdash \\operatorname{let} x", "\\log_{10} x"])
+    expect(checkCommand({ type: "write_formula", id: "f", latex }, known)).toBeNull();
+});

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { KeyInfo } from "../../shared/keys.ts";
-import { addKey, listKeys, removeKey } from "../keys/api.ts";
+import { addKey, KEYS_CHANGED, listKeys, removeKey } from "../keys/api.ts";
 
 const time = (t: number) => new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 
@@ -46,6 +46,9 @@ export function KeysMenu() {
 
   useEffect(() => {
     void refresh();
+    const onChange = () => void refresh();
+    window.addEventListener(KEYS_CHANGED, onChange);
+    return () => window.removeEventListener(KEYS_CHANGED, onChange);
   }, [refresh]);
 
   useEffect(() => {
