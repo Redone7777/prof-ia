@@ -4,7 +4,7 @@ import { splitTex } from "../board/render.ts";
 import type { BoardCommand } from "../board/types.ts";
 
 /** Longueurs maximales au tableau : au-delà, ce n'est plus « l'essentiel visuel ». */
-export const LIMITS = { step: 120, note: 120, title: 70, keyword: 50, codeLines: 20, diagramLabel: 40 } as const;
+export const LIMITS = { step: 120, note: 120, title: 70, keyword: 50, codeLines: 20, diagramLabel: 40, judgment: 90, rule: 12 } as const;
 
 function texError(latex: string): string | null {
   try {
@@ -74,6 +74,25 @@ export function checkCommand(cmd: BoardCommand, known: Set<string>): string | nu
       return lines > LIMITS.codeLines
         ? `code trop long (${lines} lignes, max ${LIMITS.codeLines}) : montre seulement le passage utile.`
         : null;
+    }
+    case "write_derivation": {
+      for (const n of cmd.nodes) {
+        const e = texError(n.judgment);
+        if (e) return `arbre, jugement « ${n.id} » : ${e}`;
+        const long = tooLong(`arbre, jugement « ${n.id} »`, n.judgment, LIMITS.judgment);
+        if (long) return long;
+        if (n.rule && ([...n.rule].length > LIMITS.rule || /[$\\]/.test(n.rule))) {
+          return `arbre, jugement « ${n.id} » : nom de règle « ${n.rule} » trop long ou en TeX ; un nom court (Var, App, Fun…) suffit.`;
+        }
+      }
+      return null;
+    }
+    case "draw_tree": {
+      for (const n of cmd.nodes) {
+        const err = diagramLabelError(`nœud « ${n.id} »`, n.label);
+        if (err) return err.replace(/^schéma/, "arbre");
+      }
+      return null;
     }
     case "draw_diagram": {
       for (const n of cmd.nodes) {

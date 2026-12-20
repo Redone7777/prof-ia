@@ -7,7 +7,7 @@ test("buildLiveConfig : transcriptions, langue et outils", () => {
   expect(c.inputAudioTranscription).toEqual({});
   expect(c.outputAudioTranscription).toEqual({});
   expect(c.speechConfig?.languageCode).toBe("fr-FR");
-  expect((c.tools?.[0] as { functionDeclarations?: unknown[] }).functionDeclarations?.length).toBe(7);
+  expect((c.tools?.[0] as { functionDeclarations?: unknown[] }).functionDeclarations?.length).toBe(9);
 });
 test("le prompt impose la séparation oral / tableau", () => {
   expect(SYSTEM_PROMPT).toMatch(/jamais.*mot à mot/i);
@@ -39,4 +39,9 @@ test("le prompt pousse à dessiner un schéma, et à ne jamais l'annoncer sans a
   expect(SYSTEM_PROMPT).toMatch(/réseau de Petri/i);
   expect(SYSTEM_PROMPT).toMatch(/Ne dis jamais « je te dessine »/);
   expect(SYSTEM_PROMPT).not.toMatch(/Mermaid/);
+});
+test("le prompt dit quand utiliser l'arbre de dérivation et l'arbre syntaxique", () => {
+  expect(SYSTEM_PROMPT).toMatch(/write_derivation/);
+  expect(SYSTEM_PROMPT).toMatch(/draw_tree/);
+  expect(SYSTEM_PROMPT).toMatch(/AST/);
 });

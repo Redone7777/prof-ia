@@ -1,5 +1,7 @@
 import { boardGlyphs, stepText, toHandwritten } from "./strayTex.ts";
 import { toMermaid } from "./schema.ts";
+import { layoutDerivation } from "./derivation.ts";
+import { layoutTree } from "./tree.ts";
 import type { ExcalidrawElementSkeleton } from "@excalidraw/excalidraw/data/transform";
 import type { BinaryFileData } from "@excalidraw/excalidraw/types";
 import { texToSvg } from "./math.ts";
@@ -123,6 +125,58 @@ export async function renderCommand(cmd: BlockCommand, ctx: RenderContext): Prom
         { type: "rectangle", x: 0, y: 0, width, height, backgroundColor: "#f1f3f5", fillStyle: "solid", strokeColor: "#ced4da", roundness: { type: 3 } } as Skeleton,
         { type: "text", x: pad, y: pad, text: lines.join("\n"), fontSize: size, fontFamily: FONT.ComicShanns, strokeColor: INK } as Skeleton,
       ], [], width, height);
+    }
+    case "write_derivation": {
+      // Jugements écrits à la main quand ils s'écrivent en symboles (sinon en formule), barres en traits, règles à droite.
+      const JUDG_SIZE = 22;
+      const RULE_SIZE = 20;
+      const lineH = (size: number) => Math.ceil(size * LINE_HEIGHT);
+      type Look = { image: ReturnType<typeof svgImage> } | { text: string; width: number };
+      const look = new Map<string, Look>(cmd.nodes.map((n): [string, Look] => {
+        const shown = stepText(`$${n.judgment}$`);
+        if (/\$/.test(shown)) return [n.judgment, { image: svgImage(n.judgment, 0, 0, Infinity) }];
+        const text = boardGlyphs(shown);
+        return [n.judgment, { text, width: ctx.measure(text, JUDG_SIZE) }];
+      }));
+      const lay = layoutDerivation(
+        cmd.nodes,
+        (tex) => {
+          const l = look.get(tex)!;
+          return "image" in l ? { width: l.image.width, height: l.image.height } : { width: l.width, height: lineH(JUDG_SIZE) };
+        },
+        (t) => ctx.measure(t, RULE_SIZE),
+        lineH(RULE_SIZE),
+      );
+      const files: BinaryFileData[] = [];
+      const elements: Skeleton[] = lay.items.map((it) => {
+        if (it.kind === "judgment") {
+          const l = look.get(it.node.judgment)!;
+          if ("image" in l) {
+            files.push(l.image.file);
+            return { ...l.image.element, x: it.x, y: it.y } as Skeleton;
+          }
+          return { type: "text", x: it.x, y: it.y, text: l.text, fontSize: JUDG_SIZE, fontFamily: FONT.Excalifont, strokeColor: INK } as Skeleton;
+        }
+        if (it.kind === "bar") return { type: "line", x: it.x, y: it.y, points: [[0, 0], [it.width, 0]], strokeColor: INK, strokeWidth: 2 } as Skeleton;
+        return { type: "text", x: it.x, y: it.y, text: boardGlyphs(it.text), fontSize: RULE_SIZE, fontFamily: FONT.Excalifont, strokeColor: INK } as Skeleton;
+      });
+      return normalizeDiagram(elements, files, W);
+    }
+    case "draw_tree": {
+      // Arbre syntaxique écrit à la main : étiquettes en Excalifont, simples traits parent → enfant.
+      const SIZE = 22;
+      const texts = new Map(cmd.nodes.map((n) => [n.id, boardGlyphs(stepText(n.label))]));
+      const lay = layoutTree(
+        cmd.nodes.map((n) => ({ ...n, label: texts.get(n.id)! })),
+        (label) => ctx.measure(label, SIZE),
+        Math.ceil(SIZE * LINE_HEIGHT),
+      );
+      const elements: Skeleton[] = lay.items.map((it) =>
+        it.kind === "label"
+          ? ({ type: "text", x: it.x, y: it.y, text: it.node.label, fontSize: SIZE, fontFamily: FONT.Excalifont, strokeColor: INK } as Skeleton)
+          : ({ type: "line", x: it.x1, y: it.y1, points: [[0, 0], [it.x2 - it.x1, it.y2 - it.y1]], strokeColor: INK, strokeWidth: 1.5 } as Skeleton),
+      );
+      return normalizeDiagram(elements, [], W);
     }
     case "draw_diagram": {
       const parsed = await ctx.parseMermaid(toMermaid(cmd));

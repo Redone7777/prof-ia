@@ -1,5 +1,5 @@
 import { Behavior, Type, type FunctionDeclaration, type Schema } from "@google/genai";
-import { DIAGRAM_SHAPES, type BoardCommand, type DiagramEdge, type DiagramNode } from "../src/board/types.ts";
+import { DIAGRAM_SHAPES, type BoardCommand, type DerivNode, type DiagramEdge, type DiagramNode, type TreeNode } from "../src/board/types.ts";
 
 const str = (description: string): Schema => ({ type: Type.STRING, description });
 const ID = str("Identifiant stable de l'élément, par ex. step-1, formula-2, graph-1. Réutiliser un id remplace l'élément.");
@@ -60,6 +60,39 @@ export const TOOL_DECLARATIONS: FunctionDeclaration[] = [
           label: str("Étiquette courte facultative de la flèche."),
         },
         required: ["from", "to"],
+      },
+    },
+  }, ["id", "nodes"]),
+  tool("write_derivation", "Écrit un arbre de dérivation (typage, déduction naturelle, sémantique) ou une règle d'inférence : prémisses au-dessus d'une barre, conclusion dessous, nom de la règle à droite.", {
+    id: ID,
+    nodes: {
+      type: Type.ARRAY,
+      description: "Les jugements de l'arbre (15 au plus). La conclusion finale est celui qui n'est la prémisse d'aucun autre.",
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          id: str("Identifiant court du jugement, unique dans l'arbre, par ex. root, p1, p2."),
+          judgment: str("Le jugement en TeX, sans $, par ex. '\\Gamma \\vdash f\\,(g\\,1) : \\tau_3'."),
+          rule: str("Nom court de la règle appliquée (Var, App, Fun, Add, Num…). Sans règle et sans prémisse : simple hypothèse, sans barre."),
+          premises: { type: Type.ARRAY, items: { type: Type.STRING }, description: "Ids des jugements prémisses, de gauche à droite. Vide ou absent : feuille (axiome si une règle est donnée)." },
+        },
+        required: ["id", "judgment"],
+      },
+    },
+  }, ["id", "nodes"]),
+  tool("draw_tree", "Dessine un arbre syntaxique (AST, arbre d'analyse, arbre d'expression) : la racine en haut, ses enfants dessous, reliés par des traits.", {
+    id: ID,
+    nodes: {
+      type: Type.ARRAY,
+      description: "Les nœuds de l'arbre (30 au plus). La racine est celui qui n'est l'enfant d'aucun autre.",
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          id: str("Identifiant court du nœud, unique dans l'arbre, par ex. n1, let, x1."),
+          label: str("Texte du nœud : un mot, un symbole ou un littéral (let, x, +, \"hello\", App…). Symboles Unicode autorisés, pas de TeX."),
+          children: { type: Type.ARRAY, items: { type: Type.STRING }, description: "Ids des enfants, de gauche à droite. Vide ou absent : feuille." },
+        },
+        required: ["id", "label"],
       },
     },
   }, ["id", "nodes"]),
@@ -124,6 +157,71 @@ function parseDiagram(a: Record<string, unknown>): BoardCommand {
   return { type: "draw_diagram", id, direction: oneOf(a.direction, ["LR", "TD"] as const, "direction", "LR"), nodes, edges };
 }
 
+const MAX_JUDGMENTS = 15;
+const MAX_TREE_NODES = 30;
+
+const DERIV_WORDS = { node: "jugement", kid: "prémisse", unknown: "prémisse inconnue", root: "une seule conclusion finale (jugement qui n'est la prémisse d'aucun autre)" };
+const TREE_WORDS = { node: "nœud", kid: "enfant", unknown: "enfant inconnu", root: "une seule racine (nœud qui n'est l'enfant d'aucun autre)" };
+
+/** Vérifie qu'une liste de nœuds forme un seul arbre : enfants connus, utilisés une fois, une racine, pas de cycle. */
+function checkTreeShape(list: { id: string; kids: string[] }[], w: typeof DERIV_WORDS): void {
+  const ids = new Set(list.map((n) => n.id));
+  const used = new Map<string, number>();
+  for (const n of list) for (const k of n.kids) {
+    if (!ids.has(k)) throw new Invalid(`arbre : ${w.unknown} « ${k} » dans « ${n.id} » (${w.node}s : ${[...ids].join(", ")})`);
+    used.set(k, (used.get(k) ?? 0) + 1);
+  }
+  if ([...used.values()].some((c) => c > 1)) throw new Invalid(`arbre : un ${w.node} est utilisé plusieurs fois comme ${w.kid} ; donne-lui un id différent à chaque endroit`);
+  const roots = list.filter((n) => !used.has(n.id));
+  if (roots.length !== 1) throw new Invalid(`arbre : il faut ${w.root}, il y en a ${roots.length}${roots.length ? " : " + roots.map((n) => n.id).join(", ") : " (cycle)"}`);
+  const seen = new Set<string>();
+  const visit = (id: string) => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    for (const k of list.find((n) => n.id === id)!.kids) visit(k);
+  };
+  visit(roots[0].id);
+  if (seen.size !== list.length) throw new Invalid(`arbre : cycle entre des ${w.node}s, chacun doit descendre de la racine`);
+}
+
+function parseTree(a: Record<string, unknown>): BoardCommand {
+  const id = field(a, "id", "string");
+  const raw = Array.isArray(a.nodes) ? a.nodes : [];
+  if (raw.length === 0) throw new Invalid("arbre vide : donne au moins un nœud dans « nodes »");
+  if (raw.length > MAX_TREE_NODES) throw new Invalid(`arbre trop grand : ${MAX_TREE_NODES} nœuds au plus, découpe-le en sous-arbres`);
+  const nodes: TreeNode[] = [];
+  const seen = new Set<string>();
+  for (const r of raw) {
+    const n = (r && typeof r === "object" ? r : {}) as Record<string, unknown>;
+    const nid = field(n, "id", "string");
+    if (seen.has(nid)) throw new Invalid(`arbre : id de nœud « ${nid} » en double`);
+    seen.add(nid);
+    nodes.push({ id: nid, label: field(n, "label", "string"), children: Array.isArray(n.children) ? n.children.map((c) => String(c)) : [] });
+  }
+  checkTreeShape(nodes.map((n) => ({ id: n.id, kids: n.children })), TREE_WORDS);
+  return { type: "draw_tree", id, nodes };
+}
+
+function parseDerivation(a: Record<string, unknown>): BoardCommand {
+  const id = field(a, "id", "string");
+  const raw = Array.isArray(a.nodes) ? a.nodes : [];
+  if (raw.length === 0) throw new Invalid("arbre vide : donne au moins un jugement dans « nodes »");
+  if (raw.length > MAX_JUDGMENTS) throw new Invalid(`arbre trop grand : ${MAX_JUDGMENTS} jugements au plus, découpe-le (sous-arbres à part, puis l'arbre principal)`);
+  const nodes: DerivNode[] = [];
+  const ids = new Set<string>();
+  for (const r of raw) {
+    const n = (r && typeof r === "object" ? r : {}) as Record<string, unknown>;
+    const nid = field(n, "id", "string");
+    if (ids.has(nid)) throw new Invalid(`arbre : id de jugement « ${nid} » en double`);
+    ids.add(nid);
+    const premises = Array.isArray(n.premises) ? n.premises.map((p) => String(p)) : [];
+    const rule = field(n, "rule", "string", true);
+    nodes.push(rule ? { id: nid, judgment: field(n, "judgment", "string"), rule, premises } : { id: nid, judgment: field(n, "judgment", "string"), premises });
+  }
+  checkTreeShape(nodes.map((n) => ({ id: n.id, kids: n.premises })), DERIV_WORDS);
+  return { type: "write_derivation", id, nodes };
+}
+
 /** Valide un appel d'outil du modèle et le traduit en commande de tableau. */
 export function parseToolCall(name: string, rawArgs: unknown): Parsed {
   const a = (rawArgs && typeof rawArgs === "object" ? rawArgs : {}) as Record<string, unknown>;
@@ -139,6 +237,10 @@ export function parseToolCall(name: string, rawArgs: unknown): Parsed {
         return ok({ type: "write_code", id: field(a, "id", "string"), code: field(a, "code", "string"), language: field(a, "language", "string") });
       case "draw_diagram":
         return ok(parseDiagram(a));
+      case "write_derivation":
+        return ok(parseDerivation(a));
+      case "draw_tree":
+        return ok(parseTree(a));
       case "highlight": {
         const note = field(a, "note", "string", true);
         return ok({

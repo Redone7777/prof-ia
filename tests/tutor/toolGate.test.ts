@@ -53,3 +53,15 @@ test("schéma : étiquette trop longue ou TeX resté brut → refus expliqué", 
   expect(d("x".repeat(41))).toMatch(/trop longue/);
   expect(d("$\\frac{a}{b}$")).toMatch(/TeX/);
 });
+test("arbre de dérivation : TeX invalide ou nom de règle trop long → refus qui nomme le jugement", () => {
+  const d = (judgment: string, rule = "App") => checkCommand({ type: "write_derivation", id: "d", nodes: [{ id: "r", judgment, rule, premises: [] }] }, new Set());
+  expect(d("\\Gamma \\vdash x : \\tau")).toBeNull();
+  expect(d("\\Gamma \\vdash \\frac{x")).toMatch(/jugement « r »/);
+  expect(d("x", "Une règle bien trop longue")).toMatch(/nom de règle/);
+});
+test("arbre syntaxique : étiquette trop longue ou TeX brut → refus", () => {
+  const t = (label: string) => checkCommand({ type: "draw_tree", id: "t", nodes: [{ id: "a", label, children: [] }] }, new Set());
+  expect(t("let")).toBeNull();
+  expect(t("x".repeat(41))).toMatch(/trop longue/);
+  expect(t("$\\frac{a}{b}$")).toMatch(/TeX/);
+});

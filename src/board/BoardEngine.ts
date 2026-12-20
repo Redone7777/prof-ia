@@ -3,6 +3,8 @@ import type { BinaryFileData, ExcalidrawImperativeAPI } from "@excalidraw/excali
 import { Animator, frameOf, localProgress, type AnimationMode } from "./animate.ts";
 import { Layout, type LayoutConfig, type LayoutState } from "./layout.ts";
 import { renderCommand, renderHighlight, type BlockCommand, type RenderContext } from "./render.ts";
+import { derivationRoot } from "./derivation.ts";
+import { treeRoot } from "./tree.ts";
 import type { BoardCommand, BoardItem, Box } from "./types.ts";
 
 export type BoardApi = Pick<ExcalidrawImperativeAPI, "getSceneElements" | "updateScene" | "addFiles" | "scrollToContent" | "getFiles">;
@@ -42,6 +44,8 @@ function summarize(cmd: BlockCommand): string {
     case "write_formula": return cut(`formule : ${cmd.latex}`);
     case "write_text": return cut(`${cmd.style === "keyword" ? "mot-clé" : cmd.style === "title" ? "titre" : "note"} : ${cmd.text}`);
     case "write_code": return `code ${cmd.language}`;
+    case "write_derivation": return cut(`arbre : ${derivationRoot(cmd.nodes).judgment}`);
+    case "draw_tree": return cut(`arbre syntaxique : ${treeRoot(cmd.nodes).label} (${cmd.nodes.length} nœuds)`);
     case "draw_diagram": return cut(`schéma : ${cmd.nodes.map((n) => n.label).join(", ")}`);
   }
 }
@@ -52,6 +56,8 @@ const MS_PER_FORMULA_PX = 7;
 
 export function animationFor(cmd: BlockCommand, elements: El[]): { mode: AnimationMode; ms: number } {
   const chars = elements.reduce((n, e) => n + (e.type === "text" ? String(e.originalText ?? e.text ?? "").length : 0), 0);
+  if (cmd.type === "write_derivation") return { mode: "fade", ms: clampMs(250 * cmd.nodes.length) };
+  if (cmd.type === "draw_tree") return { mode: "fade", ms: clampMs(120 * cmd.nodes.length) };
   if (cmd.type === "draw_diagram") return { mode: "fade", ms: clampMs(150 * elements.length) };
   const imagePx = elements.reduce((n, e) => n + (e.type === "image" ? Number(e.width) : 0), 0);
   return { mode: "write", ms: Math.max(500, Math.min(4000, MS_PER_CHAR * chars + MS_PER_FORMULA_PX * imagePx)) };

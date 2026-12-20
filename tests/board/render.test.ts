@@ -93,3 +93,35 @@ test("étape et texte écrits à la main : ∞ et ≠ remplacés par leurs sosie
   const note = await renderCommand({ type: "write_text", id: "n", text: "x → +∞", style: "note" }, ctx);
   expect((note.elements[0] as any).text).toBe("x → +ꝏ");
 });
+test("write_derivation : jugements écrits à la main, barres en traits, règles à droite, réduit à la colonne", async () => {
+  const r = await renderCommand({ type: "write_derivation", id: "d", nodes: [
+    { id: "r", judgment: "\\Gamma \\vdash f\\,(g\\,1) : \\tau_3", rule: "App", premises: ["a", "b"] },
+    { id: "a", judgment: "\\Gamma \\vdash f : \\tau_2 \\to \\tau_3 \\to \\tau_4 \\to \\tau_5 \\to \\tau_6", rule: "Var", premises: [] },
+    { id: "b", judgment: "\\Gamma \\vdash g\\,1 : \\tau_2 \\to \\tau_3 \\to \\tau_4 \\to \\tau_5", premises: [] },
+  ] }, ctx);
+  expect(r.elements.filter((e: any) => e.type === "image")).toHaveLength(0);
+  expect(r.elements.filter((e: any) => e.type === "line")).toHaveLength(2);
+  const texts = r.elements.filter((e: any) => e.type === "text").map((e: any) => e.text);
+  expect(texts).toContain("Γ ⊢ f (g 1) : τ₃");
+  expect(texts).toEqual(expect.arrayContaining(["App", "Var"]));
+  expect(r.size.width).toBeLessThanOrEqual(ctx.columnWidth);
+});
+test("write_derivation : un jugement impossible à écrire en symboles reste en formule", async () => {
+  const r = await renderCommand({ type: "write_derivation", id: "d", nodes: [{ id: "r", judgment: "\\vdash \\frac{a}{b} : num", rule: "Div", premises: [] }] }, ctx);
+  expect(r.elements.filter((e: any) => e.type === "image")).toHaveLength(1);
+  expect(r.files).toHaveLength(1);
+});
+test("draw_tree : arbre syntaxique écrit à la main, traits sans flèche du parent vers chaque enfant", async () => {
+  const r = await renderCommand({ type: "draw_tree", id: "ast", nodes: [
+    { id: "let", label: "let", children: ["x", "v", "body"] },
+    { id: "x", label: "x", children: [] },
+    { id: "v", label: '"hello"', children: [] },
+    { id: "body", label: "^", children: ["x2", "x3"] },
+    { id: "x2", label: "x", children: [] },
+    { id: "x3", label: "x", children: [] },
+  ] }, ctx);
+  expect(r.elements.filter((e: any) => e.type === "text").map((e: any) => e.text).sort()).toEqual(['"hello"', "^", "let", "x", "x", "x"]);
+  const lines = r.elements.filter((e: any) => e.type === "line" || e.type === "arrow");
+  expect(lines).toHaveLength(5);
+  expect(lines.every((l: any) => l.type === "line")).toBe(true);
+});

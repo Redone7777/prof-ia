@@ -25,7 +25,7 @@ test("write_code valide", () => {
 });
 
 test("chaque outil déclaré est non bloquant", () => {
-  expect(TOOL_DECLARATIONS.map((t) => t.name).sort()).toEqual(["draw_diagram","highlight","new_section","write_code","write_formula","write_step","write_text"]);
+  expect(TOOL_DECLARATIONS.map((t) => t.name).sort()).toEqual(["draw_diagram","draw_tree","highlight","new_section","write_code","write_derivation","write_formula","write_step","write_text"]);
   for (const t of TOOL_DECLARATIONS) expect(t.behavior).toBe(Behavior.NON_BLOCKING);
 });
 test("new_section sans argument ; clear_board n'existe plus", () => {
@@ -44,4 +44,34 @@ test("draw_diagram : erreurs claires pour un schéma mal formé", () => {
   expect(err({ id: "g", nodes: [{ id: "a", label: "A" }], edges: [{ from: "a", to: "z" }] })).toMatch(/nœud inconnu « z »/);
   expect(err({ id: "g", nodes: [{ id: "a", label: "A", shape: "star" }] })).toMatch(/shape/);
   expect(err({ id: "g", nodes: Array.from({ length: 21 }, (_, i) => ({ id: "n" + i, label: "x" })) })).toMatch(/20 nœuds au plus/);
+});
+test("write_derivation : nœuds avec jugement, règle et prémisses", () => {
+  const r = parseToolCall("write_derivation", { id: "d", nodes: [
+    { id: "r", judgment: "\\Gamma \\vdash x\\,x : \\tau_2", rule: "App", premises: ["a", "b"] },
+    { id: "a", judgment: "\\Gamma \\vdash x : \\tau_1 \\to \\tau_2", rule: "Var" },
+    { id: "b", judgment: "\\Gamma \\vdash x : \\tau_1" },
+  ] });
+  expect(r).toEqual({ ok: true, command: { type: "write_derivation", id: "d", nodes: [
+    { id: "r", judgment: "\\Gamma \\vdash x\\,x : \\tau_2", rule: "App", premises: ["a", "b"] },
+    { id: "a", judgment: "\\Gamma \\vdash x : \\tau_1 \\to \\tau_2", rule: "Var", premises: [] },
+    { id: "b", judgment: "\\Gamma \\vdash x : \\tau_1", premises: [] },
+  ] } });
+});
+test("write_derivation : un vrai arbre (une seule racine, prémisses connues, pas de cycle)", () => {
+  const err = (nodes: unknown) => { const r = parseToolCall("write_derivation", { id: "d", nodes }); return r.ok ? "" : r.error; };
+  expect(err([])).toMatch(/au moins un jugement/);
+  expect(err([{ id: "a", judgment: "A", premises: ["z"] }])).toMatch(/prémisse inconnue « z »/);
+  expect(err([{ id: "a", judgment: "A" }, { id: "b", judgment: "B" }])).toMatch(/une seule conclusion finale/);
+  expect(err([{ id: "a", judgment: "A", premises: ["b"] }, { id: "b", judgment: "B", premises: ["a"] }, { id: "c", judgment: "C", premises: ["a"] }])).toMatch(/plusieurs fois|cycle/);
+  expect(err([{ id: "a", judgment: "A" }, { id: "a", judgment: "B" }])).toMatch(/« a » en double/);
+  expect(err(Array.from({ length: 16 }, (_, i) => ({ id: "n" + i, judgment: "A", premises: i < 15 ? ["n" + (i + 1)] : [] })))).toMatch(/15 jugements au plus/);
+});
+test("draw_tree : nœuds avec étiquette et enfants, un vrai arbre", () => {
+  const r = parseToolCall("draw_tree", { id: "ast", nodes: [{ id: "a", label: "+", children: ["b", "c"] }, { id: "b", label: "1" }, { id: "c", label: "2" }] });
+  expect(r).toEqual({ ok: true, command: { type: "draw_tree", id: "ast", nodes: [
+    { id: "a", label: "+", children: ["b", "c"] }, { id: "b", label: "1", children: [] }, { id: "c", label: "2", children: [] }] } });
+  const err = (nodes: unknown) => { const x = parseToolCall("draw_tree", { id: "t", nodes }); return x.ok ? "" : x.error; };
+  expect(err([])).toMatch(/au moins un nœud/);
+  expect(err([{ id: "a", label: "A", children: ["z"] }])).toMatch(/enfant inconnu « z »/);
+  expect(err([{ id: "a", label: "A" }, { id: "b", label: "B" }])).toMatch(/une seule racine/);
 });
