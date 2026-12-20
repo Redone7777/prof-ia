@@ -14,14 +14,25 @@ Un professeur particulier virtuel qui explique un exercice **à l'oral et au tab
 - Une ou plusieurs clés Gemini : dans l'appli (bouton **Clés API**), et/ou dans les variables d'environnement `GEMINI_API_KEY`, `GOOGLE_API_KEY` ou `GEMINI_API_KEYS` (plusieurs clés séparées par des virgules). Les clés restent sur le serveur local (`data/keys.json`, ignoré par Git) : le navigateur ne reçoit qu'un jeton temporaire et n'affiche que la fin des clés. Quand une clé est épuisée (quota, crédits) ou refusée, l'appli passe automatiquement à la suivante ; une clé épuisée est réessayée au bout d'une heure.
 - Un navigateur récent (Chrome ou Edge). **Un casque est conseillé** pour éviter que le micro capte la voix du prof.
 
-## Lancer
+## Installer et lancer (Windows, Mac, Linux)
 
-```bash
-npm install
-npm run dev
-```
+1. Installer [Node.js](https://nodejs.org) 26 ou plus récent (`node -v` affiche la version) et [Git](https://git-scm.com).
+2. Dans un terminal :
 
-Puis ouvrir http://localhost:5173.
+   ```bash
+   git clone https://github.com/Redone7777/prof-ia.git
+   cd prof-ia
+   npm install
+   npm run dev
+   ```
+
+3. Ouvrir http://localhost:5173 dans Chrome ou Edge.
+4. Créer sa propre clé gratuite sur [Google AI Studio](https://aistudio.google.com/apikey), puis la coller dans **Clés API**, en haut à droite. Chacun utilise la sienne : ne partage jamais ta clé ni ton dossier `data/`.
+5. Pour parler au prof, cliquer sur le micro et accepter la demande du navigateur. Sur Mac, autoriser aussi le navigateur dans Réglages Système > Confidentialité et sécurité > Microphone.
+
+Les fois suivantes, `npm run dev` suffit (`Ctrl+C` pour arrêter). Pour mettre à jour : `git pull`, puis `npm install`.
+
+Si `npm install` signale des failles (« vulnerabilities »), ne lance pas `npm audit fix --force` : il remplacerait Excalidraw par une ancienne version.
 
 | Adresse | Usage |
 |---|---|
