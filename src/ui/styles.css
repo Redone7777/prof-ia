@@ -99,23 +99,52 @@ button { font: inherit; cursor: pointer; }
 .seances-empty { margin: 10px 12px; color: var(--muted); font-size: 13px; }
 
 /* Clés API */
-.keys-none { background: #fdecec; color: #a12626; }
-.keys-panel { width: 380px; }
-.keys-help, .keys-note { margin: 6px 8px 10px; color: var(--muted); font-size: 13px; line-height: 1.4; }
-.keys-note { margin-top: 10px; font-size: 12px; }
-.keys-list { list-style: none; margin: 0 0 8px; padding: 0; }
-.keys-item { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 8px; }
-.keys-item:hover { background: var(--ground); }
-.keys-hint { font-family: ui-monospace, Consolas, monospace; font-size: 13px; color: var(--ink); }
-.keys-status { flex: 1; font-size: 12px; }
-.keys-ok { color: #1e6b30; }
-.keys-quota, .keys-credits { color: #b35c00; }
-.keys-key { color: #a12626; }
-.keys-source { font-size: 12px; color: var(--muted); }
-.keys-remove { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 3px 8px; font: 12px Inter, sans-serif; color: var(--ink-2); cursor: pointer; }
-.keys-remove:hover { background: #fdecec; color: #a12626; border-color: #f3c2c2; }
-.keys-add { display: flex; gap: 8px; padding: 0 8px; }
-.keys-add input { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font: 13px Inter, sans-serif; }
-.keys-add button { padding: 8px 12px; border: 0; border-radius: 8px; background: var(--blue); color: #fff; font: 600 13px Inter, sans-serif; cursor: pointer; }
-.keys-add button:disabled { opacity: 0.5; cursor: default; }
-.keys-error { margin: 8px; color: #a12626; font-size: 13px; }
+.keys { position: relative; }
+.keys-toggle { display: inline-flex; align-items: center; gap: 7px; padding: 6px 8px 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--ink-2); font: 500 13px Inter, sans-serif; }
+.keys-toggle:hover, .keys-toggle[aria-expanded="true"] { background: var(--ground); }
+.keys-toggle:focus-visible { outline: 3px solid #9db4ea; outline-offset: 2px; }
+.keys-count { padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.keys-count-ok { background: #ebf7ee; color: #1e6b30; }
+.keys-count-bad { background: #fdecec; color: #a12626; }
+
+.keys-panel { position: absolute; right: 0; top: calc(100% + 10px); z-index: 30; width: 400px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 16px 40px rgba(22, 24, 29, 0.14), 0 2px 6px rgba(22, 24, 29, 0.06); overflow: hidden; }
+.keys-head { padding: 16px 18px 12px; }
+.keys-head h2 { margin: 0; font: 600 16px "Space Grotesk", sans-serif; color: var(--ink); }
+.keys-head p { margin: 4px 0 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
+
+.keys-list { list-style: none; margin: 0; padding: 0 10px; }
+.keys-row { display: flex; align-items: center; gap: 12px; padding: 10px 8px; border-radius: 10px; }
+.keys-row + .keys-row { border-top: 1px solid var(--line); }
+.keys-row:hover { background: #fafbfc; }
+.keys-icon { display: grid; place-items: center; width: 34px; height: 34px; flex-shrink: 0; border-radius: 9px; }
+.keys-icon-ok { background: var(--blue-soft); color: var(--blue); }
+.keys-icon-warn { background: var(--orange-soft); color: var(--orange-ink); }
+.keys-icon-bad { background: #fdecec; color: #a12626; }
+.keys-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.keys-hint { font: 600 14px ui-monospace, "Cascadia Code", Consolas, monospace; color: var(--ink); letter-spacing: 0.02em; }
+.keys-source { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.keys-badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+.keys-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.keys-badge-ok { background: #ebf7ee; color: #1e6b30; }
+.keys-badge-warn { background: var(--orange-soft); color: var(--orange-ink); }
+.keys-badge-bad { background: #fdecec; color: #a12626; }
+.keys-remove, .keys-remove-placeholder { width: 30px; height: 30px; flex-shrink: 0; }
+.keys-remove { display: grid; place-items: center; border: 0; border-radius: 8px; background: none; color: var(--muted); }
+.keys-remove:hover { background: #fdecec; color: #a12626; }
+.keys-remove:focus-visible { outline: 3px solid #9db4ea; outline-offset: 1px; }
+.keys-empty { display: flex; align-items: center; gap: 10px; margin: 0 18px; padding: 14px; border: 1px dashed var(--line); border-radius: 10px; color: var(--muted); font-size: 13px; }
+
+.keys-add { margin: 12px 18px 0; padding-top: 14px; border-top: 1px solid var(--line); }
+.keys-add label { display: block; margin-bottom: 8px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.keys-add-row { display: flex; gap: 8px; }
+.keys-add input { flex: 1; min-width: 0; height: 38px; padding: 0 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--ground); font: 14px ui-monospace, Consolas, monospace; color: var(--ink); transition: border-color 0.15s, box-shadow 0.15s, background 0.15s; }
+.keys-add input::placeholder { font-family: Inter, sans-serif; color: #9aa1ad; letter-spacing: 0; }
+.keys-add input:focus { outline: none; background: var(--panel); border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft); }
+.keys-add button { height: 38px; padding: 0 16px; border: 0; border-radius: 9px; background: var(--blue); color: #fff; font: 600 13px Inter, sans-serif; transition: filter 0.15s; }
+.keys-add button:hover:not(:disabled) { filter: brightness(1.1); }
+.keys-add button:focus-visible { outline: 3px solid #9db4ea; outline-offset: 2px; }
+.keys-add button:disabled { background: #e3e6eb; color: #9aa1ad; cursor: default; }
+.keys-error { margin: 8px 0 0; font-size: 13px; color: #a12626; }
+
+.keys-foot { display: flex; align-items: flex-start; gap: 8px; margin-top: 16px; padding: 12px 18px; background: var(--ground); border-top: 1px solid var(--line); font-size: 12px; line-height: 1.45; color: var(--muted); }
+.keys-foot svg { flex-shrink: 0; margin-top: 1px; }
