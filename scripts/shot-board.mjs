@@ -1,12 +1,14 @@
-// Contrôle visuel du tableau, isolé : node scripts/shot-board.mjs <dossier captures>
+// Contrôle visuel du tableau, isolé : node scripts/shot-board.mjs <dossier captures> [séance.json…]
+// Avec des séances : chacune est rouverte (fichier seulement lu), puis capturée telle quelle et en entier.
 // Serveur Vite à part (fermé à la fin) et /api simulée : ni séance enregistrée, ni clé lue, ni Gemini.
 // Les appels passent par la vraie validation des outils, comme ceux du prof.
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
+import { basename, join } from "node:path";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
 
-const out = process.argv[2] ?? ".";
+const [out = ".", ...seances] = process.argv.slice(2);
 const G = "\\Gamma \\vdash ";
 const BOARDS = {
   couleurs: [
@@ -59,13 +61,19 @@ try {
   const { parseToolCall } = await vite.ssrLoadModule("/shared/tools.ts");
   const { checkCommand } = await vite.ssrLoadModule("/src/tutor/toolGate.ts");
   browser = await chromium.launch({ channel: "msedge" });
-  for (const [name, calls] of Object.entries(BOARDS)) {
+  const jobs = seances.length ? seances.map((f) => [basename(f, ".json"), [], JSON.parse(readFileSync(f, "utf8")).board]) : Object.entries(BOARDS);
+  for (const [name, calls, saved] of jobs) {
     const page = await browser.newPage({ viewport: { width: 1500, height: 950 } });
     page.on("pageerror", (e) => fail(`${name} : ${e.message}`));
     await page.route((url) => url.pathname.startsWith("/api/"), (route) =>
       route.fulfill({ json: route.request().method() === "GET" ? [] : { ok: true } }));
     await page.goto("http://localhost:5199/");
     await page.waitForFunction(() => window.__engine, null, { timeout: 60000 });
+    if (saved) {
+      await page.evaluate((b) => window.__engine.restore(b), saved);
+      await page.waitForTimeout(500);
+      await page.locator(".board").screenshot({ path: join(out, `board-${name}-ouverture.png`) });
+    }
     const known = new Set();
     for (const [tool, args] of calls) {
       const parsed = parseToolCall(tool, args);
@@ -74,6 +82,11 @@ try {
       known.add(args.id);
       const r = await page.evaluate((c) => window.__engine.apply(c), parsed.command);
       if (!r.ok) fail(`${name}/${tool} : ${r.error}`);
+    }
+    await page.locator(".excalidraw").first().focus(); // sinon le raccourci est ignoré
+    if (saved) {
+      await page.setViewportSize({ width: 1500, height: 2400 });
+      await page.waitForTimeout(500); // Excalidraw prend la nouvelle taille
     }
     await page.keyboard.press("Shift+1"); // tout le tableau à l'écran
     // Capture quand l'image ne bouge plus (recadrage animé, polices chargées).

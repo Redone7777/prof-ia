@@ -8,17 +8,15 @@ test("empile les blocs avec l'espacement", () => {
   expect(l.place("b", { width: 100, height: 50 }).box.y).toBe(40 + 50 + 28);
 });
 
-test("passe à la colonne suivante quand la hauteur est dépassée", () => {
-  const l = new Layout({ columnHeight: 200 });
-  l.place("a", { width: 100, height: 150 });
-  expect(l.place("b", { width: 100, height: 100 }).box).toMatchObject({ x: 40 + 560 + 80, y: 40 });
-});
-
-test("un bloc plus haut que la colonne occupe seul sa colonne", () => {
-  const l = new Layout({ columnHeight: 200 });
-  l.place("a", { width: 100, height: 50 });
-  expect(l.place("big", { width: 100, height: 500 }).box).toMatchObject({ x: 680, y: 40 });
-  expect(l.place("c", { width: 100, height: 20 }).box).toMatchObject({ x: 1320, y: 40 });
+test("tout descend dans une seule bande, sans limite de hauteur", () => {
+  const l = new Layout();
+  let bottom = 0;
+  for (let i = 0; i < 30; i++) {
+    const { box } = l.place(`b${i}`, { width: 100, height: 300 });
+    expect(box.x).toBe(40);
+    expect(box.y).toBeGreaterThan(bottom);
+    bottom = box.y + box.height;
+  }
 });
 
 test("un id réutilisé reste en place et décale les suivants", () => {
@@ -48,8 +46,8 @@ test("aucun chevauchement sur 40 blocs de tailles variées", () => {
     for (let j = i + 1; j < boxes.length; j++) expect(overlaps(boxes[i], boxes[j]), `${ids[i]} / ${ids[j]}`).toBe(false);
 });
 
-test("largeur bornée à la colonne", () => {
-  expect(new Layout().place("a", { width: 900, height: 10 }).box.width).toBe(560);
+test("largeur bornée à la bande", () => {
+  expect(new Layout().place("a", { width: 900, height: 10 }).box.width).toBe(760);
 });
 
 test("insertAfter place le bloc juste sous sa cible et décale les suivants", () => {
@@ -67,16 +65,17 @@ test("insertAfter sur un id existant le redimensionne sur place", () => {
   l.insertAfter("a", "n", { width: 100, height: 30 });
   expect(l.insertAfter("a", "n", { width: 100, height: 60 }).box.y).toBe(118);
 });
-test("newColumn : le bloc suivant commence une nouvelle colonne", () => {
+test("newSection : la suite s'écrit plus bas, après un plus grand espace", () => {
   const l = new Layout();
   l.place("a", { width: 100, height: 50 });
-  l.newColumn();
-  expect(l.place("b", { width: 100, height: 50 }).box).toEqual({ x: 40 + 560 + 80, y: 40, width: 100, height: 50 });
+  l.newSection();
+  expect(l.place("b", { width: 100, height: 50 }).box).toEqual({ x: 40, y: 40 + 50 + 90, width: 100, height: 50 });
+  expect(l.place("c", { width: 100, height: 50 }).box.y).toBe(180 + 50 + 28);
 });
-test("newColumn sur une colonne vide ne crée pas de colonne vide", () => {
+test("newSection sur un tableau vide ne laisse pas de trou", () => {
   const l = new Layout();
-  l.newColumn();
-  expect(l.place("a", { width: 100, height: 50 }).box.x).toBe(40);
+  l.newSection();
+  expect(l.place("a", { width: 100, height: 50 }).box.y).toBe(40);
 });
 test("rename : un bloc renommé garde sa place et sert encore d'ancre", () => {
   const l = new Layout();
@@ -89,8 +88,8 @@ test("rename : un bloc renommé garde sa place et sert encore d'ancre", () => {
 test("snapshot / restore : la mise en page reprend exactement où elle en était", () => {
   const l = new Layout();
   l.place("a", { width: 100, height: 50 });
-  l.newColumn();
   l.place("b", { width: 100, height: 50 });
+  l.newSection();
   const copy = new Layout();
   copy.restore(JSON.parse(JSON.stringify(l.snapshot())));
   expect(copy.get("b")).toEqual(l.get("b"));

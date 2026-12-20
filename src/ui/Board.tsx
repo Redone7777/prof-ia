@@ -30,7 +30,12 @@ export function Board({ onEngine }: { onEngine: (engine: BoardEngine) => void })
     let cancelled = false;
     // Les textes sont mesurés à leur création : la police manuscrite doit être chargée avant.
     void loadBoardFonts().then(() => {
-      if (!cancelled) onEngine(new BoardEngine({ api, convert: convertToExcalidrawElements, parseMermaid, measure }));
+      if (cancelled) return;
+      const engine = new BoardEngine({ api, convert: convertToExcalidrawElements, parseMermaid, measure });
+      // Moteur recréé sur un tableau déjà rempli (rechargement à chaud) : il retrouve les éléments dessinés.
+      const elements = [...api.getSceneElements()];
+      if (elements.length > 0) engine.restore({ elements, files: {}, items: [], part: 0, layout: { order: [], boxes: {} } });
+      onEngine(engine);
     });
     return () => {
       cancelled = true;

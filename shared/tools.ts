@@ -113,7 +113,7 @@ export const TOOL_DECLARATIONS: FunctionDeclaration[] = [
     color: { type: Type.STRING, enum: [...PEN_COLORS], description: "Couleur du marquage : orange par défaut pour entourer, souligner ou pointer ; jaune par défaut pour surligner (aussi green, blue, red, purple…)." },
     note: str("Courte annotation facultative."),
   }, ["target_id"]),
-  tool("new_section", "Nouvel exercice ou nouvelle partie : rien n'est effacé, la suite s'écrit dans une nouvelle colonne. Les éléments précédents restent au tableau, renommés p1:<id>, p2:<id>…", {}, []),
+  tool("new_section", "Nouvel exercice ou nouvelle partie : rien n'est effacé, la suite s'écrit plus bas. Les éléments précédents restent au tableau, renommés p1:<id>, p2:<id>…", {}, []),
 ];
 
 type Parsed = { ok: true; command: BoardCommand } | { ok: false; error: string };

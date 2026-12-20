@@ -2,10 +2,11 @@ import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { BinaryFileData, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { Animator, frameOf, localProgress, type AnimationMode } from "./animate.ts";
 import { Layout, type LayoutConfig, type LayoutState } from "./layout.ts";
-import { edgesOf, renderCommand, renderHighlight, type BlockCommand, type RenderContext } from "./render.ts";
+import { renderCommand, renderHighlight, type BlockCommand, type RenderContext } from "./render.ts";
 import { derivationRoot } from "./derivation.ts";
 import { treeRoot } from "./tree.ts";
 import type { BoardCommand, BoardItem, Box } from "./types.ts";
+import { bounds, toVertical } from "./vertical.ts";
 
 export type BoardApi = Pick<ExcalidrawImperativeAPI, "getSceneElements" | "updateScene" | "addFiles" | "scrollToContent" | "getFiles">;
 
@@ -63,14 +64,8 @@ export function animationFor(cmd: BlockCommand, elements: El[]): { mode: Animati
   return { mode: "write", ms: Math.max(500, Math.min(4000, MS_PER_CHAR * chars + MS_PER_FORMULA_PX * imagePx)) };
 }
 
-function bounds(elements: El[]): Box {
-  const edges = elements.map((e) => edgesOf(e, e.width, e.height));
-  const left = Math.min(...edges.map((b) => b.left));
-  const top = Math.min(...edges.map((b) => b.top));
-  const right = Math.max(...edges.map((b) => b.right));
-  const bottom = Math.max(...edges.map((b) => b.bottom));
-  return { x: left, y: top, width: right - left, height: bottom - top };
-}
+/** Au-delà de cette hauteur, la vue cadre le haut du bloc plutôt que son milieu. */
+const FOCUS_HEIGHT = 500;
 
 /** Exécute les commandes de dessin sur Excalidraw : rendu, placement, animation, registre. */
 export class BoardEngine {
@@ -172,7 +167,7 @@ export class BoardEngine {
       });
 
     this.registry.set(id, { id, kind: cmd.type, summary: summarize(cmd), box });
-    await this.draw(kept, fresh, rendered.files, animationFor(cmd, fresh));
+    await this.draw(kept, fresh, rendered.files, animationFor(cmd, fresh), box);
     return box;
   }
 
@@ -186,9 +181,9 @@ export class BoardEngine {
     if (cmd.kind === "marker") {
       // Surligneur derrière la cible : ses éléments repassent par-dessus le fluo.
       const own = scene.filter((e) => boardId(e) === cmd.targetId);
-      await this.draw(scene.filter((e) => boardId(e) !== cmd.targetId), marks, [], { mode: "fade", ms: 500 }, own);
+      await this.draw(scene.filter((e) => boardId(e) !== cmd.targetId), marks, [], { mode: "fade", ms: 500 }, target.box, own);
     } else {
-      await this.draw(scene, marks, [], { mode: "grow", ms: 600 });
+      await this.draw(scene, marks, [], { mode: "grow", ms: 600 }, target.box);
     }
     target.summary = `${target.summary.replace(/ · (entouré|souligné|pointé|surligné)$/, "")} · ${MARK_LABEL[cmd.kind]}`;
     if (cmd.note) {
@@ -198,13 +193,20 @@ export class BoardEngine {
     return { ok: true };
   }
 
-  private async draw(kept: El[], fresh: El[], files: BinaryFileData[], anim: { mode: AnimationMode; ms: number }, above: El[] = []) {
+  private async draw(kept: El[], fresh: El[], files: BinaryFileData[], anim: { mode: AnimationMode; ms: number }, box: Box, above: El[] = []) {
     if (files.length > 0) this.deps.api.addFiles(files);
     const animate = this.deps.animate !== false;
     const initial = animate ? fresh.map((e, i) => frameOf(e, anim.mode, localProgress(0, i, fresh.length))) : fresh;
     this.deps.api.updateScene({ elements: [...kept, ...initial, ...above] as unknown as ExcalidrawElement[], captureUpdate: "NEVER" as any });
-    this.deps.api.scrollToContent(fresh as unknown as ExcalidrawElement[], { animate: true, fitToContent: false });
+    this.focus(box, true);
     if (animate) await this.animator.play(fresh, anim.mode, anim.ms);
+  }
+
+  /** Amène la vue sur un bloc. On cadre toute la largeur de la bande : la vue descend sans bouger de gauche à droite. */
+  private focus(box: Box, animate: boolean) {
+    const { originX, columnWidth } = this.layout.cfg;
+    const area = { id: "vue", type: "rectangle", x: originX, y: box.y, width: columnWidth, height: Math.min(box.height, FOCUS_HEIGHT), angle: 0, version: 1, isDeleted: false };
+    this.deps.api.scrollToContent([area] as unknown as ExcalidrawElement[], { animate, fitToContent: false });
   }
 
   private check(epoch: number) {
@@ -226,8 +228,9 @@ export class BoardEngine {
     };
   }
 
-  /** Remplace tout le tableau par un état enregistré ; les dessins en attente sont abandonnés. */
-  restore(snap: BoardSnapshot): void {
+  /** Remplace tout le tableau par un état enregistré (remis en bande verticale si besoin) ; les dessins en attente sont abandonnés. */
+  restore(saved: BoardSnapshot): void {
+    const snap = toVertical(saved);
     this.cancelPending();
     this.registry = new Map(snap.items.map((i) => [i.id, { ...i, box: { ...i.box } }]));
     this.part = snap.part;
@@ -235,18 +238,19 @@ export class BoardEngine {
     const files = Object.values(snap.files) as BinaryFileData[];
     if (files.length > 0) this.deps.api.addFiles(files);
     this.deps.api.updateScene({ elements: snap.elements as ExcalidrawElement[], captureUpdate: "NEVER" as any });
-    if (snap.elements.length > 0) this.deps.api.scrollToContent(snap.elements as ExcalidrawElement[], { animate: false, fitToContent: false });
+    const last = snap.layout.boxes[snap.layout.order[snap.layout.order.length - 1]];
+    if (last) this.focus(last, false);
     this.emit();
   }
 
   /** Nouvelle séance : tableau vierge. */
   reset(): void {
-    this.restore({ elements: [], files: {}, items: [], part: 0, layout: { columns: [], boxes: {} } });
+    this.restore({ elements: [], files: {}, items: [], part: 0, layout: { order: [], boxes: {} } });
   }
 
   /**
    * Nouvel exercice : rien n'est effacé. Les éléments en cours sont archivés sous p<n>:<id>
-   * (toujours désignables), et la suite s'écrit dans une nouvelle colonne.
+   * (toujours désignables), et la suite s'écrit plus bas.
    */
   private newSection() {
     const current = [...this.registry.keys()].filter((id) => !ARCHIVED.test(id));
@@ -266,7 +270,7 @@ export class BoardEngine {
     });
     this.deps.api.updateScene({ elements: renamed as unknown as ExcalidrawElement[], captureUpdate: "NEVER" as any });
     this.layout.rename(names);
-    this.layout.newColumn();
+    this.layout.newSection();
   }
 
   private emit() {

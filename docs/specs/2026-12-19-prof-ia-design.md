@@ -91,7 +91,7 @@ Enveloppe `ai.live.connect` (API `v1beta`, jeton comme `apiKey`). Config : `resp
 - `serverContent.interrupted` → `player.flush()` + vidage de la file + arrêt de l'animation en cours (l'élément en cours est terminé instantanément pour garder un tableau cohérent).
 
 ### 6.5 Tableau (BoardEngine)
-- **Layout** (fonction pure, testée) : zone en colonnes ; chaque bloc reçoit une position sous le précédent avec un espacement fixe ; passage à la colonne suivante quand la hauteur est dépassée ; au-delà, défilement automatique de la vue vers le nouveau bloc. Les annotations (`highlight`) se placent par rapport à leur cible.
+- **Layout** (fonction pure, testée) : une seule bande verticale de 760 px, sans limite de hauteur ; chaque bloc se place sous le précédent avec un espacement fixe, plus grand avant un nouvel exercice ; la vue descend vers le nouveau bloc sans bouger de gauche à droite. Les séances enregistrées en colonnes (avant le 20/12/2026) sont empilées à l'ouverture (`vertical.ts`). Les annotations (`highlight`) se placent par rapport à leur cible.
 - **Rendu** : texte et étapes → éléments texte Excalidraw (police manuscrite) ; formules → MathJax SVG ajouté comme fichier image ; schémas → `parseMermaidToExcalidraw` puis translation vers la position calculée ; `highlight` → ellipse, soulignement ou flèche autour de la boîte de la cible.
 - **Animation** : texte révélé caractère par caractère ; formules dévoilées de gauche à droite (recadrage progressif si l'API image le permet, sinon fondu) ; formes et flèches qui grandissent. Durée proportionnelle à la taille, bornée (300 ms à 2,5 s).
 - **Registre** : `id → { kind, résumé, boîte }`, source de la liste « Ce que le prof voit du tableau ».

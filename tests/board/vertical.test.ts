@@ -1,0 +1,42 @@
+import { expect, test } from "vitest";
+import { toVertical } from "../../src/board/vertical.ts";
+
+const el = (id: string, boardId: string | undefined, x: number, y: number, more = {}) =>
+  ({ id, version: 1, type: "rectangle", x, y, width: 100, height: 50, ...(boardId ? { customData: { boardId } } : {}), ...more });
+const item = (id: string, x: number, y: number) => ({ id, kind: "write_step" as const, summary: id, box: { x, y, width: 100, height: 50 } });
+const at = (snap: { elements: unknown[] }) => Object.fromEntries((snap.elements as any[]).map((e) => [e.id, [e.x, e.y]]));
+
+/** Ancien format : exercice 1 sur deux colonnes, exercice 2 sur une troisième. */
+const old = () => ({
+  elements: [
+    el("a1", "p1:a", 40, 40), el("b1", "p1:b", 40, 118), el("c1", "p1:c", 680, 40),
+    el("c2", "p1:c-hl", 676, 36, { width: 108, height: 58 }), el("d1", "d", 1320, 40), el("libre", undefined, 700, 60),
+  ],
+  files: {}, part: 1,
+  items: [item("p1:a", 40, 40), item("p1:b", 40, 118), item("p1:c", 680, 40), item("d", 1320, 40)],
+  layout: { columns: [["p1:a", "p1:b"], ["p1:c"], ["d"]], boxes: Object.fromEntries([["p1:a", 40, 40], ["p1:b", 40, 118], ["p1:c", 680, 40], ["d", 1320, 40]].map(([id, x, y]) => [id, { x, y, width: 100, height: 50 }])) },
+});
+
+test("les colonnes s'empilent dans l'ordre ; marquages et dessins libres suivent leur colonne", () => {
+  const v = toVertical(old() as any);
+  expect(at(v)).toEqual({ a1: [40, 40], b1: [40, 118], c1: [40, 196], c2: [36, 192], libre: [60, 216], d1: [40, 336] });
+  expect(v.layout.order).toEqual(["p1:a", "p1:b", "p1:c", "d"]);
+  expect(v.items.map((i) => [i.id, i.box.x, i.box.y])).toEqual([["p1:a", 40, 40], ["p1:b", 40, 118], ["p1:c", 40, 196], ["d", 40, 336]]);
+  expect(v.layout.boxes.d).toEqual({ x: 40, y: 336, width: 100, height: 50 });
+});
+test("une séance déjà verticale ne bouge pas", () => {
+  const once = toVertical(old() as any);
+  expect(toVertical(JSON.parse(JSON.stringify(once)))).toEqual(once);
+});
+test("liste d'éléments perdue : reconstruite depuis les dessins, sans réutiliser un numéro d'exercice", () => {
+  const snap = { ...old(), items: [], part: 0, layout: { columns: [], boxes: {} } };
+  (snap.elements[0] as any).text = "Titre";
+  const v = toVertical(snap as any);
+  expect(v.items.map((i) => i.id)).toEqual(["p1:a", "p1:b", "p1:c", "d"]);
+  expect(v.items[0].summary).toBe("Titre");
+  expect(v.part).toBe(1);
+  expect(v.layout.order).toEqual(["p1:a", "p1:b", "p1:c", "d"]);
+});
+test("tableau vierge", () => {
+  expect(toVertical({ elements: [], files: {}, items: [], part: 0, layout: { columns: [], boxes: {} } } as any).layout.order).toEqual([]);
+});

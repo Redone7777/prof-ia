@@ -40,7 +40,7 @@ Chaque question utilise une requête du cerveau. En gratuit (relevé le 20/12/20
 
 ## Séances et tableau
 
-- Le tableau ne s'efface jamais : chaque nouvel exercice commence une nouvelle colonne, les précédents restent visibles.
+- Le tableau ne s'efface jamais : tout s'écrit de haut en bas dans une seule bande, comme un webtoon. Un nouvel exercice continue plus bas, et la molette permet de remonter aux précédents.
 - Chaque séance de révision s'enregistre toute seule dans `data/seances/` (un fichier JSON par séance, ignoré par Git : rien ne part sur GitHub).
 - Bouton **Séances** en haut à droite : « Nouvelle séance » ouvre un tableau vierge, et un clic sur une séance passée la rouvre avec son tableau et sa conversation. Le prof reçoit alors l'historique et reprend là où vous en étiez.
 

@@ -64,7 +64,7 @@ test("new_section : rien ne s'efface, les anciens éléments sont renommés p1:"
   expect(engine.items().map((i) => i.id)).toEqual(["p1:step-1"]);
   expect(api.getSceneElements().every((e: any) => e.customData.boardId === "p1:step-1")).toBe(true);
 });
-test("new_section : le nouvel exercice continue dans une nouvelle colonne, sans écraser l'ancien", async () => {
+test("new_section : le nouvel exercice continue plus bas, sans écraser l'ancien", async () => {
   const api = fakeApi();
   const engine = new BoardEngine(deps(api) as any);
   await engine.apply({ type: "write_step", id: "step-1", number: 1, text: "a" });
@@ -73,8 +73,8 @@ test("new_section : le nouvel exercice continue dans une nouvelle colonne, sans 
   const [old, cur] = engine.items();
   expect(old.id).toBe("p1:step-1");
   expect(cur.id).toBe("step-1");
-  expect(cur.box.x).toBeGreaterThan(old.box.x);
-  expect(cur.box.y).toBe(old.box.y);
+  expect(cur.box.x).toBe(old.box.x);
+  expect(cur.box.y).toBeGreaterThan(old.box.y + old.box.height);
 });
 test("new_section : deux exercices terminés → p1: puis p2:, et un ancien élément reste désignable", async () => {
   const api = fakeApi();
@@ -211,4 +211,26 @@ test("le cadre d'un arbre suit ses vrais bords : ses traits ne l'élargissent pa
   const box = engine.items()[0].box;
   expect(box.x).toBeCloseTo(left, 3);
   expect(box.x + box.width).toBeCloseTo(right, 3);
+});
+test("la vue descend avec le prof sans bouger de gauche à droite", async () => {
+  const api: any = fakeApi();
+  const seen: { x: number; width: number; y: number }[] = [];
+  api.scrollToContent = ([t]: any[]) => seen.push({ x: t.x, width: t.width, y: t.y });
+  const engine = new BoardEngine(deps(api) as any);
+  await engine.apply({ type: "write_text", id: "t", text: "Court", style: "title" });
+  await engine.apply({ type: "write_step", id: "s", number: 1, text: "une étape nettement plus large que le titre" });
+  expect(seen.map((v) => [v.x, v.width])).toEqual([[40, 760], [40, 760]]);
+  expect(seen[1].y).toBeGreaterThan(seen[0].y);
+});
+test("une ancienne séance en colonnes est rouverte en une seule bande, et la suite s'écrit en bas", async () => {
+  const api: any = fakeApiWithFiles();
+  const seen: any[] = [];
+  api.scrollToContent = ([t]: any[]) => seen.push(t);
+  const el = (id: string, owner: string, x: number, y: number) => ({ id, version: 1, type: "rectangle", x, y, width: 100, height: 50, customData: { boardId: owner } });
+  const engine = new BoardEngine(deps(api) as any);
+  engine.restore({ elements: [el("1", "a", 40, 40), el("2", "b", 680, 40)], files: {}, items: [], part: 0, layout: { columns: [], boxes: {} } } as any);
+  await engine.apply({ type: "write_step", id: "c", number: 1, text: "suite" });
+  const ys = engine.items().map((i) => [i.id, i.box.x, i.box.y]);
+  expect(ys).toEqual([["a", 40, 40], ["b", 40, 118], ["c", 40, 196]]);
+  expect(seen[0].y).toBe(118); // rouverte là où le prof s'était arrêté
 });
