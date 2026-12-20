@@ -15,11 +15,12 @@ export function Sidebar({ messages, items }: { messages: ChatMessage[]; items: B
         <span>Transcription de la voix</span>
       </div>
       <div className="messages" ref={listRef} data-testid="messages">
-        {messages.length === 0 && <p className="empty">Pose une question à l'oral ou à l'écrit, ou envoie la photo d'un énoncé.</p>}
+        {messages.length === 0 && <p className="empty">Pose une question à l'oral ou à l'écrit, ou colle l'image d'un énoncé.</p>}
         {messages.map((m, i) => (
           <div key={i} className={`msg msg-${m.role}`}>
             {m.interrupted && <span className="msg-tag">Interruption</span>}
-            <p>{m.text}</p>
+            {m.image && <img className="msg-image" src={m.image} alt="Image envoyée" />}
+            {m.text && <p>{m.text}</p>}
           </div>
         ))}
       </div>

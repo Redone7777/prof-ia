@@ -6,7 +6,7 @@ const TITLE_MAX = 60;
 
 /** Titre d'une séance : la première question écrite de l'élève, sinon le premier titre du tableau. */
 export function seanceTitle(messages: ChatMessage[], items: BoardItem[] = []): string {
-  const question = messages.find((m) => m.role === "user" && !m.text.trim().startsWith("("))?.text.trim();
+  const question = messages.find((m) => m.role === "user" && m.text.trim() !== "" && !m.text.trim().startsWith("("))?.text.trim();
   const boardTitle = items.find((i) => i.summary.startsWith("titre : "))?.summary.slice("titre : ".length);
   const title = question || boardTitle;
   if (!title) return "Nouvelle séance";

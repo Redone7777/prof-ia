@@ -33,3 +33,6 @@ test("titre : sans question écrite (photo, ou rien), on prend le premier titre 
   expect(seanceTitle([{ role: "user", text: "(photo de l'énoncé envoyée)" }], [title])).toBe("Exercice 1 : x² = 4");
   expect(seanceTitle([{ role: "user", text: "Explique LTL" }], [title])).toBe("Explique LTL");
 });
+test("titre : une photo envoyée sans texte ne donne pas un titre vide", () => {
+  expect(seanceTitle([{ role: "user", text: "", image: "data:image/jpeg;base64,AAA" }, { role: "user", text: "Et l'exercice 3 ?" }])).toBe("Et l'exercice 3 ?");
+});

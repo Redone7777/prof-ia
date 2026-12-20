@@ -61,7 +61,7 @@ function TutorPage() {
             level={tutor.level}
             onToggleMic={() => void tutor.toggleMic()}
             onSendText={(t) => void tutor.sendText(t)}
-            onSendImage={(f) => void tutor.sendImage(f)}
+            onSendImage={(f, text) => void tutor.sendImage(f, text)}
           />
         </div>
         <Sidebar messages={tutor.messages} items={tutor.boardItems} />

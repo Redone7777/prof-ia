@@ -2,6 +2,8 @@ export interface ChatMessage {
   role: "user" | "prof";
   text: string;
   interrupted?: boolean;
+  /** Vignette (data URL JPEG) de l'image jointe par l'élève. */
+  image?: string;
 }
 
 export interface TranscriptState {
@@ -15,7 +17,7 @@ export interface TranscriptState {
 
 export type TranscriptAction =
   | { type: "chunk"; role: ChatMessage["role"]; text: string }
-  | { type: "sent"; text: string; whileSpeaking: boolean }
+  | { type: "sent"; text: string; image?: string; whileSpeaking: boolean }
   | { type: "interrupted" }
   | { type: "turnEnd" }
   /** Rouvrir une séance enregistrée (liste vide : nouvelle séance). */
@@ -47,7 +49,7 @@ export function transcriptReducer(state: TranscriptState, action: TranscriptActi
     }
     case "sent":
       return {
-        messages: [...state.messages, message("user", action.text, action.whileSpeaking)],
+        messages: [...state.messages, action.image ? { ...message("user", action.text, action.whileSpeaking), image: action.image } : message("user", action.text, action.whileSpeaking)],
         lastRole: null,
         pendingInterrupt: false,
         expectInterrupt: action.whileSpeaking,

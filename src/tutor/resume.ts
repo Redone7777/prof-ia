@@ -12,7 +12,7 @@ export function buildResumeContext(messages: ChatMessage[], board: string[]): st
   const lines: string[] = [];
   let size = 0;
   for (let i = messages.length - 1; i >= 0; i--) {
-    const line = `${messages[i].role === "user" ? "Élève" : "Prof"} : ${messages[i].text}`;
+    const line = `${messages[i].role === "user" ? "Élève" : "Prof"} : ${messages[i].image ? ("(photo envoyée) " + messages[i].text).trim() : messages[i].text}`;
     if (size + line.length > MAX_HISTORY_CHARS) break;
     lines.unshift(line);
     size += line.length;

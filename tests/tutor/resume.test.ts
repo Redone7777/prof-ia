@@ -22,3 +22,8 @@ test("reprise : seuls les derniers échanges sont gardés si la conversation est
   expect(ctx).not.toContain("message 0 ");
   expect(ctx.length).toBeLessThan(8000);
 });
+test("reprise : une photo envoyée est signalée dans l'historique", () => {
+  const ctx = buildResumeContext([{ role: "user", text: "", image: "data:image/jpeg;base64,AAA" }, { role: "user", text: "Résous-le", image: "data:x" }], [])!;
+  expect(ctx).toContain("Élève : (photo envoyée)");
+  expect(ctx).toContain("Élève : (photo envoyée) Résous-le");
+});

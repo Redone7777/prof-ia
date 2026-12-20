@@ -7,7 +7,7 @@ import type { BoardEngine } from "../board/BoardEngine.ts";
 import type { BoardCommand, BoardItem } from "../board/types.ts";
 import { LiveSession, type LiveEvent } from "../live/session.ts";
 import { DrawQueue } from "../sync/drawQueue.ts";
-import { toJpegBase64 } from "./image.ts";
+import { toJpegBase64, toThumbnail } from "./image.ts";
 import { SessionSlot } from "./sessionSlot.ts";
 import { checkCommand } from "./toolGate.ts";
 import { initialTranscript, transcriptReducer, type ChatMessage } from "./transcript.ts";
@@ -63,6 +63,7 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     awaitingAudio: false,
     /** Dernière question écrite, renvoyée si la session tombe avant d'y répondre (changement de clé). */
     lastQuestion: "",
+    lastImage: "",
     /** Changements de clé automatiques d'affilée, remis à zéro dès que le prof répond. */
     keySwitches: 0,
     interruptedUntil: 0,
@@ -178,6 +179,7 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     const session = await ensureRef.current();
     if (session && s.awaitingAudio && s.lastQuestion) {
       s.questionAt = performance.now();
+      if (s.lastImage) session.sendImage(s.lastImage);
       session.sendText(s.lastQuestion);
     }
   }, []);
@@ -286,14 +288,16 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     r.current.questionAt = performance.now();
     r.current.awaitingAudio = true;
     r.current.lastQuestion = t;
+    r.current.lastImage = "";
     trace(r.current.player, "question", t);
     session.sendText(t);
   }, [ensureSession]);
 
-  const sendImage = useCallback(async (file: File) => {
-    let jpeg: string;
+  /** Envoie une image (énoncé, schéma…) avec la question écrite à côté, en un seul message. */
+  const sendImage = useCallback(async (file: File, text = "") => {
+    let jpeg: string, thumb: string;
     try {
-      jpeg = await toJpegBase64(file);
+      [jpeg, thumb] = await Promise.all([toJpegBase64(file), toThumbnail(file)]);
     } catch (err) {
       console.warn("[photo]", err);
       setError(IMAGE_ERROR);
@@ -301,11 +305,16 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     }
     const session = await ensureSession();
     if (!session) return;
-    session.sendImage(jpeg);
-    dispatch({ type: "sent", text: "(photo de l'énoncé envoyée)", whileSpeaking: !!r.current.player?.isPlaying() });
+    const t = text.trim();
+    const question = t || "Voici une image : regarde-la et explique-moi.";
+    dispatch({ type: "sent", text: t, image: thumb, whileSpeaking: !!r.current.player?.isPlaying() });
     r.current.questionAt = performance.now();
     r.current.awaitingAudio = true;
-    session.sendText("Voici l'énoncé de l'exercice en photo.");
+    r.current.lastQuestion = question;
+    r.current.lastImage = jpeg;
+    trace(r.current.player, "question", "[image] " + question);
+    session.sendImage(jpeg);
+    session.sendText(question);
   }, [ensureSession]);
 
   const reconnect = useCallback(async () => {

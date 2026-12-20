@@ -10,3 +10,8 @@ export async function toJpegBase64(file: Blob, maxSide = 1024, quality = 0.85): 
   const dataUrl = canvas.toDataURL("image/jpeg", quality);
   return dataUrl.slice(dataUrl.indexOf(",") + 1);
 }
+
+/** Petite vignette (data URL JPEG) pour afficher l'image dans la conversation et la séance. */
+export async function toThumbnail(file: Blob): Promise<string> {
+  return "data:image/jpeg;base64," + (await toJpegBase64(file, 240, 0.7));
+}
