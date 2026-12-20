@@ -19,3 +19,8 @@ test("les autres messages sont gardés, sans lien coupé", () => {
   expect(friendlyError("GEMINI_API_KEY manquante")).toBe("GEMINI_API_KEY manquante");
   expect(friendlyError("Erreur X. Voir : https://exemple.org/doc")).toBe("Erreur X.");
 });
+test("crédits prépayés épuisés → message clair avec où recharger", () => {
+  const m = friendlyError("Live connection closed before setup completed (code 1011): Your prepayment credits are depleted. Please go to AI Studio at https://aistudio.google.com/projects to manage your project");
+  expect(m).toMatch(/^Crédits Gemini épuisés/);
+  expect(m).toContain("aistudio.google.com/projects");
+});
