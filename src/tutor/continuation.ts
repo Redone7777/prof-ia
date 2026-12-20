@@ -16,8 +16,8 @@ export const WRITE_PROMPT =
   "(Message automatique, pas de l'élève) Rien ne s'est écrit au tableau : tu as énoncé des outils à l'oral au lieu de les appeler. Fais maintenant les vrais appels de fonction, un par un, pour écrire les éléments que tu viens d'expliquer, avec une phrase courte pour chacun. Ne refais pas toute l'explication et ne t'excuse pas. Finis par ta question à l'élève.";
 
 const TOOL_NAMES = TOOL_DECLARATIONS.map((t) => t.name).join("|");
-/** Appel d'outil récité dans la voix : « *calls write_step* », « [draw_tree …] », « write_text(…) ». */
-const PHANTOM = `\\*[^*\\n]*\\b(?:${TOOL_NAMES})\\b[^*\\n]*\\*|\\[[^\\]\\n]*\\b(?:${TOOL_NAMES})\\b[^\\]\\n]*\\]|\\b(?:calls? +)?(?:${TOOL_NAMES})\\([^)\\n]*\\)|\\bcalls? +(?:${TOOL_NAMES})\\b`;
+/** Appel d'outil récité dans la voix : « *calls write_step* », « *Appel … pour générer la commande* », « [draw_tree …] », « write_text(…) ». */
+const PHANTOM = `\\*(?:[Aa]ppel(?:le|s)?|[Cc]alls?|[Oo]util|[Tt]ool)\\b[^*\\n]*\\*|\\*[^*\\n]*\\b(?:${TOOL_NAMES})\\b[^*\\n]*\\*|\\[[^\\]\\n]*\\b(?:${TOOL_NAMES})\\b[^\\]\\n]*\\]|\\b(?:calls? +)?(?:${TOOL_NAMES})\\([^)\\n]*\\)|\\bcalls? +(?:${TOOL_NAMES})\\b`;
 
 /** Nombre d'appels d'outils récités au lieu d'être faits. */
 export function phantomCalls(text: string): number {

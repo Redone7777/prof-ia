@@ -47,3 +47,9 @@ test("un tour qui écrit sans parler est relancé si le prof reste muet", () => 
   expect(turn({ turnText: "", realCalls: 1 })).toBe(CONTINUE_PROMPT);
   expect(turn({ turnText: "", realCalls: 0 })).toBeNull();
 });
+test("un appel récité en français, sans nom d'outil exact (vu en vrai), est reconnu aussi", () => {
+  const text = "Tu veux l'écrire pour ta table ? *Appel thinker pour générer la commande*";
+  expect(phantomCalls(text)).toBe(1);
+  expect(stripPhantomCalls(text)).toBe("Tu veux l'écrire pour ta table ?");
+  expect(phantomCalls("On calcule 2 * a puis b * 3, et on appelle ça le produit")).toBe(0);
+});

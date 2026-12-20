@@ -67,8 +67,8 @@ try {
     await page.waitForFunction(() => window.__engine.items().length > 0, null, { timeout: 15000 }).catch(() => {});
     check(received.length === 2 && received[1].includes("Rien ne s'est écrit"), "outils récités → rappel à l'ordre");
     check((await items(page)).join() === "write_code", "le code arrive au tableau");
-    check(setups[0]?.generationConfig?.thinkingConfig?.thinkingLevel === "MEDIUM", "réflexion MEDIUM demandée à l'ouverture");
-    check(toolResponses.length === 1 && !("scheduling" in toolResponses[0]), "réponse d'outil sans scheduling (interdit avec la réflexion)");
+    check(setups[0]?.generationConfig?.thinkingConfig?.thinkingLevel === "MINIMAL", "réflexion minimale demandée à l'ouverture");
+    check(toolResponses.length === 1 && toolResponses[0].scheduling === "WHEN_IDLE", "réponse d'outil sans couper la voix (WHEN_IDLE)");
     const chat = await page.locator("body").innerText();
     check(!/calls write_text/.test(chat) && chat.includes("Sans index, c'est long."), "conversation sans « *calls … * »");
     await page.waitForTimeout(2500); // absence d'événement : il faut laisser passer le délai de relance

@@ -5,10 +5,10 @@ import { TOOL_DECLARATIONS } from "./tools.ts";
 export const LIVE_MODEL = "gemini-live-1";
 
 /**
- * Réflexion du prof avant de répondre : MINIMAL (le plus rapide), LOW, MEDIUM ou HIGH.
- * Dès LOW, Gemini impose des outils NON_BLOCKING et interdit `scheduling` dans leurs réponses.
+ * Réflexion du prof avant de répondre. MEDIUM essayé le 20/12/2026 : 4,7 s de latence, « hmm… un instant… »
+ * à l'oral et aucun appel d'outil. Dès LOW, Gemini interdit aussi `scheduling` dans les réponses d'outils.
  */
-export const THINKING_LEVEL = ThinkingLevel.MEDIUM;
+export const THINKING_LEVEL = ThinkingLevel.MINIMAL;
 
 export function buildLiveConfig(): LiveConnectConfig {
   return {

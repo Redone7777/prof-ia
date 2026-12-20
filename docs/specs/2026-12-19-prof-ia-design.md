@@ -44,7 +44,7 @@ Choix : **A**, validé avec l'utilisateur. B reste le plan de repli si la synchr
 - **Front** : Vite + React 19 + TypeScript, `@excalidraw/excalidraw` 0.18, `@excalidraw/mermaid-to-excalidraw`, MathJax (rendu TeX → SVG), `@google/genai`.
 - **Serveur** : Node + Hono, une seule route utile.
 - **Tests** : Vitest (logique pure), test manuel guidé pour la voix.
-- **Modèle** : `gemini-live-1`, réflexion `MEDIUM` (`THINKING_LEVEL` dans `shared/liveConfig.ts` ; dès `LOW`, outils non bloquants obligatoires et pas de `scheduling`), voix française (`speechConfig.languageCode: "fr-FR"`).
+- **Modèle** : `gemini-live-1`, réflexion `MINIMAL` (`MEDIUM` essayé : 4,7 s de latence, phrases d'attente, plus d'appels d'outils), voix française (`speechConfig.languageCode: "fr-FR"`).
 
 ## 6. Architecture
 

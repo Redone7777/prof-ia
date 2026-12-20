@@ -56,8 +56,8 @@ test("le prompt : un outil s'appelle vraiment, du code va dans write_code, « ar
   expect(SYSTEM_PROMPT).toMatch(/SQL[^\n]*write_code/);
   expect(SYSTEM_PROMPT).toMatch(/« arrête »/);
 });
-test("le prof réfléchit avant de parler : niveau pris en charge par gemini-live-1, outils tous asynchrones", () => {
+test("réflexion au minimum : au-dessus, gemini-live-1 meuble (« hmm… ») et n'écrit plus au tableau", () => {
   const c = buildLiveConfig();
-  expect(c.thinkingConfig).toEqual({ thinkingLevel: "MEDIUM" }); // thinkingBudget et XHIGH sont rejetés par ce modèle
-  for (const f of (c.tools as any)[0].functionDeclarations) expect(f.behavior).toBe("NON_BLOCKING"); // obligatoire dès LOW
+  expect(c.thinkingConfig).toEqual({ thinkingLevel: "MINIMAL" });
+  for (const f of (c.tools as any)[0].functionDeclarations) expect(f.behavior).toBe("NON_BLOCKING");
 });
