@@ -1,5 +1,5 @@
 import { Behavior, Type, type FunctionDeclaration, type Schema } from "@google/genai";
-import { DIAGRAM_SHAPES, MARK_KINDS, PEN_COLORS, type BoardCommand, type DerivNode, type DiagramEdge, type DiagramNode, type TreeNode } from "../src/board/types.ts";
+import { ARROW_ENDS, DIAGRAM_SHAPES, MARK_KINDS, PEN_COLORS, type BoardCommand, type DerivNode, type DiagramEdge, type DiagramNode, type SequenceActor, type SequenceMessage, type TreeNode } from "../src/board/types.ts";
 
 const str = (description: string): Schema => ({ type: Type.STRING, description });
 const COLOR: Schema = {
@@ -7,6 +7,8 @@ const COLOR: Schema = {
   enum: [...PEN_COLORS],
   description: "Couleur du stylo (noir par défaut) : blue pour les titres et définitions, red pour un piège ou une erreur, green pour un résultat juste, orange ou purple pour varier. Deux ou trois couleurs par tableau suffisent.",
 };
+const FILL: Schema = { type: Type.STRING, enum: [...PEN_COLORS], description: "Couleur de remplissage, selon le rôle : la même pour tous les éléments du même rôle." };
+const LINE_COLOR: Schema = { type: Type.STRING, enum: [...PEN_COLORS], description: "Couleur facultative, pour faire ressortir un chemin ou une erreur." };
 const ID = str("Identifiant stable de l'élément, par ex. step-1, formula-2, graph-1. Réutiliser un id remplace l'élément.");
 
 function tool(name: string, description: string, properties: Record<string, Schema>, required: string[]): FunctionDeclaration {
@@ -41,18 +43,20 @@ export const TOOL_DECLARATIONS: FunctionDeclaration[] = [
     code: str("Le code, avec ses retours à la ligne."),
     language: str("Langage, par ex. python ou sql."),
   }, ["id", "code", "language"]),
-  tool("draw_diagram", "Dessine un schéma : des nœuds (formes avec une étiquette) reliés par des flèches. Pour un arbre, un graphe, un automate, un réseau de Petri, un enchaînement d'étapes, une hiérarchie…", {
+  tool("draw_diagram", "Dessine un schéma : des formes pastel avec une étiquette, reliées par des flèches, placées automatiquement. Pour un graphe, un automate, un réseau de Petri, une architecture, un enchaînement d'étapes, une hiérarchie… Des messages échangés dans le temps vont dans draw_sequence.", {
     id: ID,
     direction: { type: Type.STRING, enum: ["LR", "TD"], description: "LR = de gauche à droite (par défaut), TD = de haut en bas (arbres, hiérarchies)." },
     nodes: {
       type: Type.ARRAY,
-      description: "Les nœuds du schéma (20 au plus).",
+      description: "Les nœuds du schéma, dans l'ordre où les dessiner (3 à 8, 20 au plus).",
       items: {
         type: Type.OBJECT,
         properties: {
           id: str("Identifiant court du nœud, unique dans le schéma, par ex. p1, t1, q0."),
           label: str("Texte du nœud, quelques mots, symboles Unicode autorisés (●, □, ◇, →, x²…), pas de TeX."),
           shape: { type: Type.STRING, enum: [...DIAGRAM_SHAPES], description: "box = rectangle (par défaut), round = rectangle arrondi, circle = cercle, double_circle = double cercle (état final), diamond = losange (décision)." },
+          color: FILL,
+          group: str("Nom de la zone qui contient ce nœud (« LAN 1 », « Navigateur »…) : un fond coloré regroupe les nœuds de même zone. Facultatif."),
         },
         required: ["id", "label"],
       },
@@ -65,13 +69,43 @@ export const TOOL_DECLARATIONS: FunctionDeclaration[] = [
         properties: {
           from: str("Id du nœud de départ."),
           to: str("Id du nœud d'arrivée."),
-          label: str("Étiquette courte facultative de la flèche."),
+          label: str("Étiquette de la flèche, un à trois mots. Facultative."),
+          dashed: { type: Type.BOOLEAN, description: "true = pointillés (réponse, lien facultatif ou indirect)." },
+          arrow: { type: Type.STRING, enum: [...ARROW_ENDS], description: "end = flèche (par défaut), both = double flèche, none = simple trait (câble, graphe non orienté)." },
+          color: LINE_COLOR,
         },
         required: ["from", "to"],
       },
     },
     color: COLOR,
   }, ["id", "nodes"]),
+  tool("draw_sequence", "Dessine des messages échangés dans le temps entre des acteurs : une colonne par acteur, une flèche par message, de haut en bas. Pour un protocole (TCP, HTTP, DNS, DHCP, TLS), un dialogue client-serveur, des appels entre objets.", {
+    id: ID,
+    actors: {
+      type: Type.ARRAY,
+      description: "Les acteurs, de gauche à droite (2 à 4, 6 au plus).",
+      items: {
+        type: Type.OBJECT,
+        properties: { id: str("Identifiant court de l'acteur, par ex. c, s."), label: str("Nom de l'acteur, un ou deux mots."), color: FILL },
+        required: ["id", "label"],
+      },
+    },
+    messages: {
+      type: Type.ARRAY,
+      description: "Les messages, du premier au dernier (16 au plus). De soi à soi : action interne.",
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          from: str("Id de l'acteur qui envoie."),
+          to: str("Id de l'acteur qui reçoit."),
+          label: str("Contenu du message, quelques mots, par ex. SYN (seq=x)."),
+          dashed: { type: Type.BOOLEAN, description: "true = pointillés, pour une réponse." },
+          color: LINE_COLOR,
+        },
+        required: ["from", "to", "label"],
+      },
+    },
+  }, ["id", "actors", "messages"]),
   tool("write_derivation", "Écrit un arbre de dérivation (typage, déduction naturelle, sémantique) ou une règle d'inférence : prémisses au-dessus d'une barre, conclusion dessous, nom de la règle à droite.", {
     id: ID,
     nodes: {
@@ -152,7 +186,7 @@ function parseDiagram(a: Record<string, unknown>): BoardCommand {
     const nid = field(n, "id", "string");
     if (seen.has(nid)) throw new Invalid(`schéma : id de nœud « ${nid} » en double`);
     seen.add(nid);
-    nodes.push({ id: nid, label: field(n, "label", "string"), shape: oneOf(n.shape, DIAGRAM_SHAPES, "shape", "box") });
+    nodes.push({ id: nid, label: field(n, "label", "string"), shape: oneOf(n.shape, DIAGRAM_SHAPES, "shape", "box"), ...color(n), ...text(n, "group") });
   }
   const rawEdges = Array.isArray(a.edges) ? a.edges : [];
   if (rawEdges.length > MAX_EDGES) throw new Invalid(`schéma trop chargé : ${MAX_EDGES} flèches au plus`);
@@ -164,9 +198,31 @@ function parseDiagram(a: Record<string, unknown>): BoardCommand {
       if (!seen.has(end)) throw new Invalid(`schéma : flèche vers un nœud inconnu « ${end} » (nœuds : ${[...seen].join(", ")})`);
     }
     const label = field(e, "label", "string", true);
-    return label ? { from, to, label } : { from, to };
+    const arrow = e.arrow === undefined || e.arrow === null ? {} : { arrow: oneOf(e.arrow, ARROW_ENDS, "arrow") };
+    return { from, to, ...(label ? { label } : {}), ...(e.dashed === true ? { dashed: true } : {}), ...arrow, ...color(e) };
   });
   return { type: "draw_diagram", id, direction: oneOf(a.direction, ["LR", "TD"] as const, "direction", "LR"), nodes, edges };
+}
+
+const MAX_ACTORS = 6;
+const MAX_MESSAGES = 16;
+
+function parseSequence(a: Record<string, unknown>): BoardCommand {
+  const id = field(a, "id", "string");
+  const list = (v: unknown) => (Array.isArray(v) ? v : []).map((x) => (x && typeof x === "object" ? x : {}) as Record<string, unknown>);
+  const rawActors = list(a.actors);
+  const rawMessages = list(a.messages);
+  if (rawActors.length === 0 || rawActors.length > MAX_ACTORS) throw new Invalid(`échanges : il faut de 1 à ${MAX_ACTORS} acteurs dans « actors »`);
+  if (rawMessages.length === 0 || rawMessages.length > MAX_MESSAGES) throw new Invalid(`échanges : il faut de 1 à ${MAX_MESSAGES} messages dans « messages »`);
+  const actors = rawActors.map((r): SequenceActor => ({ id: field(r, "id", "string"), label: field(r, "label", "string"), ...color(r) }));
+  const ids = new Set(actors.map((x) => x.id));
+  if (ids.size !== actors.length) throw new Invalid("échanges : deux acteurs ont le même id");
+  const messages = rawMessages.map((r): SequenceMessage => {
+    const [from, to] = [field(r, "from", "string"), field(r, "to", "string")];
+    for (const end of [from, to]) if (!ids.has(end)) throw new Invalid(`échanges : acteur inconnu « ${end} » (acteurs : ${[...ids].join(", ")})`);
+    return { from, to, label: field(r, "label", "string"), ...(r.dashed === true ? { dashed: true } : {}), ...color(r) };
+  });
+  return { type: "draw_sequence", id, actors, messages };
 }
 
 const MAX_JUDGMENTS = 15;
@@ -234,6 +290,12 @@ function parseDerivation(a: Record<string, unknown>): BoardCommand {
   return { type: "write_derivation", id, nodes };
 }
 
+/** Texte facultatif : rien si absent ou vide. */
+function text<K extends string>(a: Record<string, unknown>, key: K): Partial<Record<K, string>> {
+  const v = a[key];
+  return typeof v === "string" && v.trim() ? ({ [key]: v.trim() } as Record<K, string>) : {};
+}
+
 /** Couleur de stylo facultative : rien si absente. */
 function color(a: Record<string, unknown>): { color?: (typeof PEN_COLORS)[number] } {
   return a.color === undefined || a.color === null ? {} : { color: oneOf(a.color, PEN_COLORS, "color") };
@@ -254,6 +316,8 @@ export function parseToolCall(name: string, rawArgs: unknown): Parsed {
         return ok({ type: "write_code", id: field(a, "id", "string"), code: field(a, "code", "string"), language: field(a, "language", "string") });
       case "draw_diagram":
         return ok({ ...parseDiagram(a), ...color(a) } as BoardCommand);
+      case "draw_sequence":
+        return ok(parseSequence(a));
       case "write_derivation":
         return ok({ ...parseDerivation(a), ...color(a) } as BoardCommand);
       case "draw_tree":

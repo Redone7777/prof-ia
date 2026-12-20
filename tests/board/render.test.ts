@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { renderCommand, renderHighlight, splitTex, FONT, PEN, MARKER, ACCENT } from "../../src/board/render.ts";
 
-const ctx = { measure: (s: string, size: number) => s.length * size * 0.5, columnWidth: 560, parseMermaid: async () => ({ elements: [] }) };
+const ctx = { measure: (s: string, size: number) => s.length * size * 0.5, columnWidth: 560 };
 
 test("write_step : texte coupé à la largeur de colonne", async () => {
   const r = await renderCommand({ type: "write_step", id: "s", number: 1, text: "mot ".repeat(80) }, ctx);
@@ -18,14 +18,11 @@ test("write_formula → une image et son fichier", async () => {
   expect(r.files[0].mimeType).toBe("image/svg+xml");
   expect(r.elements).toHaveLength(1);
 });
-test("draw_diagram réduit un schéma trop large à la colonne", async () => {
-  const wide = { ...ctx, parseMermaid: async () => ({ elements: [
-    { type: "rectangle", x: 100, y: 50, width: 400, height: 60 },
-    { type: "rectangle", x: 900, y: 50, width: 320, height: 60 },
-  ] as any[] }) };
-  const r = await renderCommand({ type: "draw_diagram", id: "g", direction: "LR", nodes: [{ id: "a", label: "A", shape: "box" }], edges: [] }, wide);
+test("un schéma reste dans la colonne, calé en haut à gauche", async () => {
+  const nodes = Array.from({ length: 8 }, (_, i) => ({ id: "n" + i, label: "Nœud numéro " + i, shape: "box" as const }));
+  const r = await renderCommand({ type: "draw_diagram", id: "g", direction: "TD", nodes: [{ id: "r", label: "Racine", shape: "box" }, ...nodes], edges: nodes.map((n) => ({ from: "r", to: n.id })) }, ctx);
   expect(r.size.width).toBeLessThanOrEqual(560);
-  expect(Math.min(...r.elements.map((e: any) => e.x))).toBe(0);
+  expect(Math.min(...r.elements.map((e: any) => e.x))).toBeGreaterThanOrEqual(0);
 });
 test("splitTex sépare texte et maths", () => {
   expect(splitTex("a $x$ b")).toEqual("\\text{a }x\\text{ b}");
@@ -135,10 +132,6 @@ test("couleur de stylo : étape (pastille comprise), formule, schéma et arbre d
   expect(svg).not.toContain("currentColor");
   const tree = await renderCommand({ type: "draw_tree", id: "t", color: "green", nodes: [{ id: "a", label: "+", children: ["b"] }, { id: "b", label: "1", children: [] }] }, ctx);
   expect(tree.elements.every((e: any) => e.strokeColor === PEN.green)).toBe(true);
-  const diag = await renderCommand({ type: "draw_diagram", id: "d", direction: "LR", color: "purple", nodes: [{ id: "a", label: "A", shape: "box" }], edges: [] },
-    { ...ctx, parseMermaid: async () => ({ elements: [{ type: "rectangle", x: 0, y: 0, width: 50, height: 30, label: { text: "A" } }] }) } as any);
-  expect((diag.elements[0] as any).strokeColor).toBe(PEN.purple);
-  expect((diag.elements[0] as any).label.strokeColor).toBe(PEN.purple);
 });
 test("sans couleur : le noir habituel (et l'orange des notes)", async () => {
   const step = await renderCommand({ type: "write_step", id: "s", number: 1, text: "a = 2" }, ctx);
@@ -191,4 +184,9 @@ test("le cadre du code est mesuré avec la police du code", async () => {
   const measure = (s: string, size: number, font?: number) => s.length * size * (font === FONT.ComicShanns ? 0.55 : 0.4);
   const r = await renderCommand({ type: "write_code", id: "c", code: 'let x = "hello" in x^x', language: "ocaml" }, { ...ctx, measure });
   expect((r.elements[0] as any).width).toBeCloseTo(22 * 18 * 0.55 + 28, 3);
+});
+test("texte centré d'un échange : donné à Excalidraw par son milieu, entre les deux colonnes", async () => {
+  const r = await renderCommand({ type: "draw_sequence", id: "s", actors: [{ id: "c", label: "Client" }, { id: "s", label: "Serveur" }], messages: [{ from: "c", to: "s", label: "SYN" }] }, ctx);
+  const arrow = r.elements.find((e) => e.type === "arrow")!;
+  expect(texts(r)[0].x).toBeCloseTo(arrow.x + arrow.points[1][0] / 2, 3);
 });

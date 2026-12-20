@@ -77,3 +77,8 @@ test("les vraies formules passent toujours", () => {
 test("une définition un peu longue passe (vu en vrai : refusée à 51 caractères, donc perdue)", () => {
   expect(checkCommand({ type: "write_text", id: "def", text: "Index : structure triée à part → adresse des lignes", style: "keyword" }, new Set())).toBeNull();
 });
+test("échanges : étiquette trop longue ou en TeX → refus expliqué", () => {
+  const d = (label: string) => checkCommand({ type: "draw_sequence", id: "s", actors: [{ id: "a", label: "A" }], messages: [{ from: "a", to: "a", label }] }, new Set());
+  expect(d("SYN (seq=x)")).toBeNull();
+  expect(d("x".repeat(61))).toMatch(/trop longue/);
+});

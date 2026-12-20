@@ -50,8 +50,26 @@ const BOARDS = {
     ["write_step", { id: "s2", number: 2, text: "Le corps du let contient toute la suite : l'opérateur ^ est donc calculé avant, car il est plus prioritaire (sauf avec des parenthèses)" }],
   ],
   schemas: [
-    ["draw_diagram", { id: "petri", nodes: [{ id: "p1", label: "P1 ●", shape: "circle" }, { id: "t", label: "T1" }, { id: "p2", label: "P2", shape: "circle" }], edges: [{ from: "p1", to: "t" }, { from: "t", to: "p2" }] }],
-    ["draw_diagram", { id: "auto", color: "purple", nodes: [{ id: "q0", label: "q0", shape: "circle" }, { id: "q1", label: "q1 (final)", shape: "double_circle" }], edges: [{ from: "q0", to: "q1", label: "a" }, { from: "q1", to: "q1", label: "b" }] }],
+    ["draw_sequence",{"id":"tcp","actors":[{"id":"c","label":"Client"},{"id":"s","label":"Serveur"}],"messages":[{"from":"c","to":"s","label":"SYN (seq=x)"},{"from":"s","to":"c","label":"SYN-ACK (ack=x+1, seq=y)"},{"from":"c","to":"s","label":"ACK (ack=y+1)"}]}],
+    ["draw_diagram",{"id":"net","nodes":[{"id":"a","label":"PC1","group":"LAN 1"},{"id":"b","label":"PC2","group":"LAN 1"},{"id":"r1","label":"Routeur 1","color":"orange"},{"id":"r2","label":"Routeur 2","color":"orange"},{"id":"c","label":"Serveur","group":"LAN 2","color":"green"}],"edges":[{"from":"a","to":"r1","arrow":"none"},{"from":"b","to":"r1","arrow":"none"},{"from":"r1","to":"r2","label":"WAN","arrow":"none"},{"from":"r2","to":"c","arrow":"none"}]}],
+  ],
+  automates: [
+    ["draw_diagram",{"id":"petri","nodes":[{"id":"p1","label":"P1 ●","shape":"circle"},{"id":"t","label":"T1","color":"black"},{"id":"p2","label":"P2","shape":"circle"}],"edges":[{"from":"p1","to":"t"},{"from":"t","to":"p2"}]}],
+    ["draw_diagram",{"id":"auto","nodes":[{"id":"q0","label":"q0","shape":"circle"},{"id":"q1","label":"q1","shape":"circle"},{"id":"q2","label":"q2","shape":"double_circle"}],"edges":[{"from":"q0","to":"q0","label":"b"},{"from":"q0","to":"q1","label":"a"},{"from":"q1","to":"q0","label":"b"},{"from":"q1","to":"q2","label":"a"},{"from":"q2","to":"q2","label":"a"},{"from":"q2","to":"q2","label":"b"}]}],
+    ["draw_diagram",{"id":"autotd","direction":"TD","nodes":[{"id":"s","label":"Prêt","shape":"circle"},{"id":"e","label":"Élu","shape":"circle","color":"green"}],"edges":[{"from":"s","to":"e","label":"élection"},{"from":"e","to":"s","label":"fin du quantum"},{"from":"e","to":"e","label":"calcule"}]}],
+  ],
+  decision: [
+    ["draw_diagram",{"id":"dec","direction":"TD","nodes":[{"id":"i","label":"Calculer Δ = b² − 4ac"},{"id":"d","label":"Δ > 0 ?","shape":"diamond"},{"id":"o","label":"2 solutions","color":"green"},{"id":"z","label":"Δ = 0 ?","shape":"diamond"},{"id":"u","label":"1 solution","color":"green"},{"id":"x","label":"Aucune","color":"red"}],"edges":[{"from":"i","to":"d"},{"from":"d","to":"o","label":"oui"},{"from":"d","to":"z","label":"non"},{"from":"z","to":"u","label":"oui"},{"from":"z","to":"x","label":"non"}]}],
+  ],
+  chaine: [
+    ["draw_diagram",{"id":"long","nodes":[{"id":"e0","label":"Code source"},{"id":"e1","label":"Analyse lexicale"},{"id":"e2","label":"Analyse syntaxique"},{"id":"e3","label":"Typage"},{"id":"e4","label":"Génération de code"},{"id":"e5","label":"Exécutable","color":"green"}],"edges":[{"from":"e0","to":"e1"},{"from":"e1","to":"e2","label":"tokens"},{"from":"e2","to":"e3","label":"AST"},{"from":"e3","to":"e4","label":"AST typé"},{"from":"e4","to":"e5"}]}],
+  ],
+  web: [
+    ["draw_sequence",{"id":"web","actors":[{"id":"n","label":"Navigateur"},{"id":"d","label":"DNS"},{"id":"w","label":"Serveur web"},{"id":"b","label":"Base de données"}],"messages":[{"from":"n","to":"d","label":"adresse de site.fr ?"},{"from":"d","to":"n","label":"93.184.216.34","dashed":true},{"from":"n","to":"w","label":"GET /profil"},{"from":"w","to":"w","label":"vérifie la session"},{"from":"w","to":"b","label":"SELECT utilisateur"},{"from":"b","to":"b","label":"met en cache"},{"from":"b","to":"w","label":"1 ligne","dashed":true},{"from":"w","to":"n","label":"200 OK + HTML","dashed":true}]}],
+  ],
+  graphes: [
+    ["draw_diagram",{"id":"graphe","nodes":[{"id":"A","label":"A","shape":"circle","color":"green"},{"id":"B","label":"B","shape":"circle"},{"id":"C","label":"C","shape":"circle","color":"green"},{"id":"D","label":"D","shape":"circle"},{"id":"E","label":"E","shape":"circle"},{"id":"F","label":"F","shape":"circle","color":"green"}],"edges":[{"from":"A","to":"B","label":"7","arrow":"none"},{"from":"B","to":"D","label":"2","arrow":"none"},{"from":"C","to":"D","label":"8","arrow":"none"},{"from":"D","to":"E","label":"5","arrow":"none"},{"from":"F","to":"E","label":"1","arrow":"none"},{"from":"A","to":"C","label":"3","arrow":"none","color":"green"},{"from":"C","to":"F","label":"4","arrow":"none","color":"green"}]}],
+    ["draw_diagram",{"id":"archi","nodes":[{"id":"u","label":"Utilisateur","color":"orange"},{"id":"f","label":"React","group":"Navigateur"},{"id":"e","label":"État","group":"Navigateur"},{"id":"a","label":"API","group":"Serveur","color":"purple"},{"id":"q","label":"File","group":"Serveur","color":"purple"},{"id":"db","label":"PostgreSQL","group":"Serveur","color":"green"}],"edges":[{"from":"u","to":"f","label":"clic"},{"from":"f","to":"a","label":"requête"},{"from":"a","to":"db","label":"SQL"},{"from":"a","to":"q"},{"from":"f","to":"e","arrow":"both"},{"from":"a","to":"f","label":"JSON","dashed":true}]}],
   ],
 };
 
@@ -97,6 +115,24 @@ try {
         && t.x >= f.x && t.x < f.x + f.width && t.y >= f.y && t.y < f.y + f.height && t.x + t.width > f.x + f.width)).map((t) => t.text);
     });
     for (const t of over) fail(`${name} : texte hors de son cadre : ${t}`);
+    // Dans un schéma : aucun texte sur un autre texte, ni sur une forme voisine.
+    const clash = await page.evaluate(() => {
+      const els = window.__engine.snapshot().elements.filter((e) => !e.isDeleted);
+      const hit = (a, b) => a.x + 1 < b.x + b.width && b.x + 1 < a.x + a.width && a.y + 1 < b.y + b.height && b.y + 1 < a.y + a.height;
+      const solid = (e) => ["rectangle", "ellipse", "diamond"].includes(e.type) && (e.boundElements ?? []).some((b) => b.type === "text");
+      return els.filter((t) => t.type === "text").flatMap((t) => els
+        .filter((o) => o !== t && o.customData?.boardId === t.customData?.boardId && o.id !== t.containerId && (o.type === "text" ? o.id > t.id : solid(o)) && hit(t, o))
+        .map((o) => `${t.text} / ${o.text ?? o.type}`));
+    });
+    // Aucun texte sur la ligne de vie d'un acteur (sauf sur un fond blanc), et chaque message entre ses deux colonnes.
+    clash.push(...await page.evaluate(() => {
+      const els = window.__engine.snapshot().elements.filter((e) => !e.isDeleted);
+      const same = (a, b) => a.customData?.boardId === b.customData?.boardId;
+      const on = (t, l) => l.x > t.x - 2 && l.x < t.x + t.width + 2 && t.y < l.y + l.height && l.y < t.y + t.height;
+      const white = (t) => els.some((r) => r.type === "rectangle" && r.backgroundColor === "#ffffff" && same(r, t) && r.x <= t.x && r.y <= t.y + 1 && r.x + r.width >= t.x + t.width);
+      return els.filter((t) => t.type === "text" && !t.containerId && !white(t)).flatMap((t) => els.filter((l) => l.type === "line" && l.strokeStyle === "dashed" && same(l, t) && on(t, l)).map(() => `${t.text} / ligne de vie`));
+    }));
+    for (const t of clash) fail(`${name} : chevauchement : ${t}`);
     await page.locator(".excalidraw").first().focus(); // sinon le raccourci est ignoré
     if (saved) {
       await page.setViewportSize({ width: 1500, height: 2400 });

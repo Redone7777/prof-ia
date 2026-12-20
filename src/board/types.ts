@@ -4,6 +4,7 @@ export type BoardCommand =
   | { type: "write_text"; id: string; text: string; style: "keyword" | "note" | "title"; color?: PenColor }
   | { type: "write_code"; id: string; code: string; language: string }
   | { type: "draw_diagram"; id: string; direction: "LR" | "TD"; nodes: DiagramNode[]; edges: DiagramEdge[]; color?: PenColor }
+  | { type: "draw_sequence"; id: string; actors: SequenceActor[]; messages: SequenceMessage[] }
   | { type: "write_derivation"; id: string; nodes: DerivNode[]; color?: PenColor }
   | { type: "draw_tree"; id: string; nodes: TreeNode[]; color?: PenColor }
   | { type: "highlight"; targetId: string; kind: MarkKind; note?: string; color?: PenColor }
@@ -21,11 +22,33 @@ export interface DiagramNode {
   id: string;
   label: string;
   shape: DiagramShape;
+  color?: PenColor;
+  /** Nom de la zone (fond coloré) qui contient ce nœud. */
+  group?: string;
 }
 export interface DiagramEdge {
   from: string;
   to: string;
   label?: string;
+  dashed?: boolean;
+  arrow?: (typeof ARROW_ENDS)[number];
+  color?: PenColor;
+}
+/** Pointe à l'arrivée (par défaut), aux deux bouts, ou simple trait. */
+export const ARROW_ENDS = ["end", "both", "none"] as const;
+
+/** Échanges dans le temps : les acteurs (colonnes) et leurs messages, du premier au dernier. */
+export interface SequenceActor {
+  id: string;
+  label: string;
+  color?: PenColor;
+}
+export interface SequenceMessage {
+  from: string;
+  to: string;
+  label: string;
+  dashed?: boolean;
+  color?: PenColor;
 }
 
 /** Jugement d'un arbre de dérivation : sa conclusion (TeX), la règle appliquée et les ids de ses prémisses. */

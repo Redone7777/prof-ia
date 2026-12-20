@@ -112,6 +112,17 @@ export function checkCommand(cmd: BoardCommand, known: Set<string>): string | nu
       }
       return null;
     }
+    case "draw_sequence": {
+      for (const a of cmd.actors) {
+        const err = diagramLabelError(`acteur « ${a.id} »`, a.label);
+        if (err) return err;
+      }
+      for (const m of cmd.messages) {
+        const err = diagramLabelError(`message ${m.from} → ${m.to}`, m.label);
+        if (err) return err;
+      }
+      return null;
+    }
     case "draw_diagram": {
       for (const n of cmd.nodes) {
         const err = diagramLabelError(`nœud « ${n.id} »`, n.label);

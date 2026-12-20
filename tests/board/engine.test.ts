@@ -14,7 +14,7 @@ function fakeApi() {
 }
 let n = 0;
 const convert = (sk: any[]) => sk.map((s) => ({ ...s, id: `e${n++}`, version: 1, width: s.width ?? 100, height: s.height ?? 30, opacity: 100 }));
-const deps = (api: any) => ({ api, convert, parseMermaid: async () => ({ elements: [] }), measure: (s: string, size: number) => s.length * size * 0.5, animate: false });
+const deps = (api: any) => ({ api, convert, measure: (s: string, size: number) => s.length * size * 0.5, animate: false });
 
 test("highlight vers un id inconnu → erreur, aucun élément ajouté", async () => {
   const api = fakeApi();

@@ -24,7 +24,6 @@ export type ApplyResult = { ok: true } | { ok: false; error: string };
 export interface EngineDeps {
   api: BoardApi;
   convert: (skeletons: any[], opts?: { regenerateIds: boolean }) => any[];
-  parseMermaid: RenderContext["parseMermaid"];
   measure: RenderContext["measure"];
   layout?: Partial<LayoutConfig>;
   animate?: boolean;
@@ -47,6 +46,7 @@ function summarize(cmd: BlockCommand): string {
     case "write_code": return `code ${cmd.language}`;
     case "write_derivation": return cut(`arbre : ${derivationRoot(cmd.nodes).judgment}`);
     case "draw_tree": return cut(`arbre syntaxique : ${treeRoot(cmd.nodes).label} (${cmd.nodes.length} nœuds)`);
+    case "draw_sequence": return cut(`échanges : ${cmd.actors.map((a) => a.label).join(", ")} (${cmd.messages.length} messages)`);
     case "draw_diagram": return cut(`schéma : ${cmd.nodes.map((n) => n.label).join(", ")}`);
   }
 }
@@ -59,7 +59,7 @@ export function animationFor(cmd: BlockCommand, elements: El[]): { mode: Animati
   const chars = elements.reduce((n, e) => n + (e.type === "text" ? String(e.originalText ?? e.text ?? "").length : 0), 0);
   if (cmd.type === "write_derivation") return { mode: "fade", ms: clampMs(250 * cmd.nodes.length) };
   if (cmd.type === "draw_tree") return { mode: "fade", ms: clampMs(120 * cmd.nodes.length) };
-  if (cmd.type === "draw_diagram") return { mode: "fade", ms: clampMs(150 * elements.length) };
+  if (cmd.type === "draw_diagram" || cmd.type === "draw_sequence") return { mode: "fade", ms: clampMs(150 * elements.length) };
   const imagePx = elements.reduce((n, e) => n + (e.type === "image" ? Number(e.width) : 0), 0);
   return { mode: "write", ms: Math.max(500, Math.min(4000, MS_PER_CHAR * chars + MS_PER_FORMULA_PX * imagePx)) };
 }
@@ -138,7 +138,6 @@ export class BoardEngine {
     const rendered = await renderCommand(cmd, {
       measure: this.deps.measure,
       columnWidth: this.layout.cfg.columnWidth,
-      parseMermaid: this.deps.parseMermaid,
     });
     this.check(epoch);
     const converted = this.deps.convert(rendered.elements, { regenerateIds: true }) as El[];

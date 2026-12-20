@@ -25,7 +25,7 @@ test("write_code valide", () => {
 });
 
 test("chaque outil déclaré est non bloquant", () => {
-  expect(TOOL_DECLARATIONS.map((t) => t.name).sort()).toEqual(["draw_diagram","draw_tree","highlight","new_section","write_code","write_derivation","write_formula","write_step","write_text"]);
+  expect(TOOL_DECLARATIONS.map((t) => t.name).sort()).toEqual(["draw_diagram","draw_sequence","draw_tree","highlight","new_section","write_code","write_derivation","write_formula","write_step","write_text"]);
   for (const t of TOOL_DECLARATIONS) expect(t.behavior).toBe(Behavior.NON_BLOCKING);
 });
 test("new_section sans argument ; clear_board n'existe plus", () => {
@@ -85,4 +85,18 @@ test("couleur de stylo facultative, surligner et couleur du marquage", () => {
     const decl = TOOL_DECLARATIONS.find((t) => t.name === name)!;
     expect((decl.parameters as any).properties.color, name).toBeDefined();
   }
+});
+test("draw_diagram : couleurs, zones et style des flèches", () => {
+  const r = parseToolCall("draw_diagram", { id: "g", nodes: [{ id: "a", label: "A", color: "green", group: "LAN" }, { id: "b", label: "B" }], edges: [{ from: "a", to: "b", dashed: true, arrow: "none", color: "red" }] });
+  expect(r).toMatchObject({ ok: true, command: { nodes: [{ color: "green", group: "LAN" }, {}], edges: [{ from: "a", to: "b", dashed: true, arrow: "none", color: "red" }] } });
+  expect(parseToolCall("draw_diagram", { id: "g", nodes: [{ id: "a", label: "A", color: "rose" }] })).toMatchObject({ ok: false });
+});
+test("draw_sequence : acteurs et messages vérifiés", () => {
+  const actors = [{ id: "c", label: "Client" }, { id: "s", label: "Serveur", color: "green" }];
+  expect(parseToolCall("draw_sequence", { id: "q", actors, messages: [{ from: "c", to: "s", label: "SYN" }, { from: "s", to: "c", label: "ACK", dashed: true }] })).toEqual({ ok: true, command: {
+    type: "draw_sequence", id: "q", actors, messages: [{ from: "c", to: "s", label: "SYN" }, { from: "s", to: "c", label: "ACK", dashed: true }] } });
+  const err = (args: object) => { const r = parseToolCall("draw_sequence", { id: "q", actors, messages: [], ...args }); return r.ok ? "" : r.error; };
+  expect(err({ actors: [] })).toMatch(/acteur/);
+  expect(err({})).toMatch(/message/);
+  expect(err({ messages: [{ from: "c", to: "z", label: "x" }] })).toMatch(/« z »/);
 });

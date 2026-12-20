@@ -1,25 +1,15 @@
 import { boardGlyphs, stepText, toHandwritten } from "./strayTex.ts";
-import { toMermaid } from "./schema.ts";
+import { drawDiagram } from "./diagram.ts";
+import { drawSequence } from "./sequence.ts";
+import { ACCENT, FONT, INK, MARKER, PEN } from "./palette.ts";
 import { layoutDerivation } from "./derivation.ts";
 import { layoutTree } from "./tree.ts";
-import type { ExcalidrawElementSkeleton } from "@excalidraw/excalidraw/data/transform";
 import type { BinaryFileData } from "@excalidraw/excalidraw/types";
 import { texToSvg } from "./math.ts";
 import { wrapNicely, wrapText } from "./text.ts";
 import type { BoardCommand, Box, MarkKind, PenColor } from "./types.ts";
 
-/** Valeurs de FONT_FAMILY d'Excalidraw 0.18 (recopiées pour ne pas charger le paquet hors navigateur). */
-export const FONT = { Excalifont: 5, ComicShanns: 8 } as const;
-export const INK = "#1e1e1e";
-export const ACCENT = "#e8590c";
-/** Couleurs de stylo : lisibles sur fond blanc. */
-export const PEN: Record<PenColor, string> = {
-  black: INK, blue: "#1971c2", red: "#e03131", green: "#2f9e44", orange: "#e8590c", purple: "#7048e8", yellow: "#f08c00",
-};
-/** Couleurs de surligneur (fluo pâle, posé derrière le texte). */
-export const MARKER: Record<PenColor, string> = {
-  black: "#ffec99", yellow: "#ffec99", blue: "#a5d8ff", red: "#ffc9c9", green: "#b2f2bb", orange: "#ffd8a8", purple: "#d0bfff",
-};
+export { ACCENT, FONT, INK, MARKER, PEN } from "./palette.ts";
 const LINE_HEIGHT = 1.25;
 const STEP_SIZE = 28;
 const STEP_INDENT = 44;
@@ -31,7 +21,6 @@ export interface RenderContext {
   /** Largeur d'un texte ; `font` : valeur de FONT, Excalifont par défaut. */
   measure: (s: string, fontSize: number, font?: number) => number;
   columnWidth: number;
-  parseMermaid: (definition: string) => Promise<{ elements: ExcalidrawElementSkeleton[]; files?: Record<string, BinaryFileData> }>;
 }
 
 export interface Rendered {
@@ -204,12 +193,10 @@ export async function renderCommand(cmd: BlockCommand, ctx: RenderContext): Prom
       );
       return normalizeDiagram(elements, [], W, ctx, 0);
     }
-    case "draw_diagram": {
-      const parsed = await ctx.parseMermaid(toMermaid(cmd));
-      let els = parsed.elements as Skeleton[];
-      if (cmd.color) els = els.map((e) => ({ ...e, strokeColor: ink, ...(e.label ? { label: { ...e.label, strokeColor: ink } } : {}) }) as Skeleton);
-      return normalizeDiagram(els, Object.values(parsed.files ?? {}), W, ctx);
-    }
+    case "draw_diagram":
+      return normalizeDiagram(drawDiagram(cmd, { measure: ctx.measure, maxWidth: W }), [], W, ctx);
+    case "draw_sequence":
+      return normalizeDiagram(drawSequence(cmd, { measure: ctx.measure, maxWidth: W }), [], W, ctx);
   }
 }
 
@@ -244,8 +231,10 @@ function normalizeDiagram(elements: Skeleton[], files: BinaryFileData[], maxWidt
   const right = Math.max(...edges.map((b) => b.right));
   const bottom = Math.max(...edges.map((b) => b.bottom));
   const scale = Math.min(1, maxWidth / Math.max(1, right - left));
-  const out = elements.map((e) => {
-    const c: Skeleton = { ...e, x: ((e.x ?? 0) - left) * scale, y: ((e.y ?? 0) - top) * scale };
+  const out = elements.map((e, i) => {
+    // Excalidraw place un texte centré par son milieu ; partout ailleurs, x est son bord gauche.
+    const x = e.type === "text" && e.textAlign === "center" ? (edges[i].left + edges[i].right) / 2 : (e.x ?? 0);
+    const c: Skeleton = { ...e, x: (x - left) * scale, y: ((e.y ?? 0) - top) * scale };
     if (e.width !== undefined) c.width = e.width * scale;
     if (e.height !== undefined) c.height = e.height * scale;
     if (e.points) c.points = e.points.map(([px, py]: number[]) => [px * scale, py * scale]);

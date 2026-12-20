@@ -8,6 +8,7 @@ Date : 2026-12-19 · Source : `cahier_des_charges_assistant_ia.md` · Maquette v
 > - **Une seule IA répond** : le cerveau. La voix ne dit rien d'elle-même (ses réponses spontanées au micro ne sont ni jouées ni affichées). Une leçon n'écrase jamais les éléments des précédentes (`FreshIds`).
 > - **`LessonPlayer`** (navigateur) : dessine et fait dire un temps après l'autre. Un bruit met en pause puis la phrase est redite ; une nouvelle question remplace la leçon ; « arrête » l'annule.
 > - `gemini-3.8-live-extended-thinking` seul (voix, réflexion et tableau), essayé 3 fois le 20/12/2026 avec une clé gratuite : il rend la main avec `interactionStatus: IN_PROGRESS`, réfléchit en arrière-plan, puis annonce souvent une « erreur système » (2 premières questions sur 2, 10 à 33 s) ; au mieux un titre au tableau. Écarté.
+> - **Schémas** (remplace Mermaid, §5 et §7) : `draw_diagram` est placé par dagre (`src/board/diagram.ts`) et `draw_sequence` dessine les échanges dans le temps (`src/board/sequence.ts`). Règles de style tirées du guide du MCP officiel (github.com/excalidraw/excalidraw-mcp, outil `read_me`) : remplissages pastel selon le rôle, tailles régulières, texte de 16 px au moins, zones de fond, dessin progressif. Le prof les reçoit dans « Schémas propres » (`shared/prompt.ts`).
 > - Approches écartées : réflexion plus forte en Live (essayée) ; outil « demander au cerveau » appelé par la voix (dépend encore de ses appels d'outils).
 
 ## 1. Intention

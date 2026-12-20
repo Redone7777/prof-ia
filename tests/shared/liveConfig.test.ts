@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { buildLiveConfig } from "../../shared/liveConfig.ts";
+import { parseToolCall } from "../../shared/tools.ts";
 import { BRAIN_PROMPT, VOICE_PROMPT } from "../../shared/prompt.ts";
 
 test("buildLiveConfig : transcriptions, langue, aucun outil", () => {
@@ -50,7 +51,7 @@ test("le prompt encourage les couleurs et la mise en valeur (surligner, entourer
 });
 test("le cerveau : du code va dans write_code, les outils sont tous décrits, réponse en JSON", () => {
   expect(BRAIN_PROMPT).toMatch(/SQL[^\n]*write_code/);
-  for (const t of ["write_step", "write_formula", "write_text", "write_code", "draw_diagram", "write_derivation", "draw_tree", "highlight", "new_section"]) expect(BRAIN_PROMPT).toContain(`"name":"${t}"`);
+  for (const t of ["write_step", "write_formula", "write_text", "write_code", "draw_diagram", "draw_sequence", "write_derivation", "draw_tree", "highlight", "new_section"]) expect(BRAIN_PROMPT).toContain(`"name":"${t}"`);
   expect(BRAIN_PROMPT).toMatch(/"say"/);
   expect(BRAIN_PROMPT).toMatch(/pas compris[^\n]*autrement/);
 });
@@ -63,4 +64,10 @@ test("la voix : lit mot pour mot ce qui suit DIS, et n'explique rien d'elle-mêm
 test("une réexplication se redessine, jamais seulement à l'oral", () => {
   expect(BRAIN_PROMPT).toMatch(/réexpli[^\n]*redessine/i);
   expect(BRAIN_PROMPT).not.toMatch(/phrase d'attente/);
+});
+test("le prompt apprend à faire des schémas propres, avec des exemples que les outils acceptent", () => {
+  expect(BRAIN_PROMPT).toMatch(/Schémas propres/);
+  const examples = BRAIN_PROMPT.split("\n").filter((l) => l.startsWith("{\"tool\":")).map((l) => JSON.parse(l));
+  expect(examples.length).toBeGreaterThanOrEqual(3);
+  for (const e of examples) expect(parseToolCall(e.tool, e.args)).toMatchObject({ ok: true });
 });

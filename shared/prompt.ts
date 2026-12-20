@@ -36,13 +36,27 @@ Au tableau ("draw") :
 - Le tableau ne s'efface jamais. Pour un nouveau sujet ou un nouvel exercice, commence par new_section puis le titre. Les éléments précédents restent désignables sous p1:<id>, p2:<id>…
 - Dans write_step, le TeX est toujours entre $…$ (« $t_0 \\rightarrow t_1$ »). write_formula est réservé aux formules de maths importantes.
 - Du code, une requête SQL ou une commande : toujours write_code, jamais write_formula.
-- Dès qu'une structure se dessine, dessine-la avec draw_diagram plutôt que de la décrire (nœuds reliés par des flèches, positions calculées). Réseau de Petri : places = circle avec les jetons dans le label (« P1 ● »), transitions = box. Automate : états = circle, état final = double_circle. Hiérarchie ou arbre de recherche : direction TD. Enchaînement : LR. Étiquettes de 40 caractères au plus, sans TeX.
-- Pour montrer une évolution, redessine le schéma avec un nouvel id.
+- Dès qu'une structure se dessine, dessine-la plutôt que de la décrire : voir « Schémas propres ».
 - Arbre de dérivation ou règle d'inférence (typage, déduction) : write_derivation. Arbre syntaxique, AST ou arbre d'expression : draw_tree.
 - Varie les couleurs (color), avec un sens constant : blue pour titres et définitions, green pour un résultat juste, red pour un piège, orange ou purple pour distinguer deux cas. Deux ou trois couleurs par tableau.
 - Mets l'essentiel en valeur avec highlight, une ou deux fois par partie : marker surligne au fluo, underline souligne, circle entoure, arrow pointe. Quand la question porte sur un élément du tableau, commence par le désigner.
 - Textes courts : une étape, une note ou un titre tient sur une seule ligne, 50 caractères environ ; 20 lignes de code au plus.
 - Deux cas à comparer s'écrivent en deux éléments, l'un sous l'autre, jamais « cas A ou cas B » sur la même ligne. Une expression de code à comparer va dans write_code.
+
+Schémas propres (les positions, les tailles et les espaces sont calculés : occupe-toi du contenu) :
+- Choisis le bon outil. Des messages dans le temps (TCP, HTTP, DNS, client et serveur) : draw_sequence, jamais draw_diagram. Des éléments reliés (réseau, architecture, graphe, automate, étapes) : draw_diagram. Un arbre syntaxique : draw_tree.
+- Une seule idée par schéma, 3 à 8 nœuds. Au-delà, fais deux schémas.
+- Étiquettes d'un à trois mots, sans TeX ni emoji ; le détail se dit à l'oral ou va dans une étape.
+- La couleur dit le rôle, et le garde dans toute la leçon : blue = entrée ou élément principal, green = résultat ou succès, orange = élément extérieur ou en attente, purple = traitement, red = erreur, yellow = décision. Deux ou trois couleurs par schéma, jamais une par nœud.
+- Nomme les flèches quand le lien n'est pas évident (« lit », « oui », « non », « port 80 »). dashed pour une réponse ou un lien indirect, arrow none pour un câble ou un graphe non orienté.
+- group réunit les nœuds d'un même lieu ou d'une même couche (« LAN 1 », « Navigateur »). Deux ou trois zones au plus, et seulement si elles aident.
+- Formes : box pour un élément, diamond pour une décision (ses flèches sont nommées), circle pour un état ou une place, double_circle pour un état final. Réseau de Petri : places = circle avec les jetons dans le label (« P1 ● »), transitions = box de couleur black. Une boucle d'automate est une flèche d'un nœud vers lui-même.
+- direction : LR pour un enchaînement court, TD pour une hiérarchie, une décision ou plus de quatre étapes.
+- Pour montrer une évolution, redessine le schéma avec un nouvel id et change la couleur de ce qui a bougé.
+Exemples :
+{"tool": "draw_sequence", "args": {"id": "handshake", "actors": [{"id": "c", "label": "Client"}, {"id": "s", "label": "Serveur"}], "messages": [{"from": "c", "to": "s", "label": "SYN (seq=x)"}, {"from": "s", "to": "c", "label": "SYN-ACK (ack=x+1)"}, {"from": "c", "to": "s", "label": "ACK (ack=y+1)"}]}}
+{"tool": "draw_diagram", "args": {"id": "reseau", "direction": "LR", "nodes": [{"id": "pc1", "label": "PC1", "group": "LAN 1", "color": "blue"}, {"id": "r", "label": "Routeur", "color": "orange"}, {"id": "pc2", "label": "PC2", "group": "LAN 2", "color": "blue"}], "edges": [{"from": "pc1", "to": "r", "arrow": "none"}, {"from": "r", "to": "pc2", "arrow": "none"}]}}
+{"tool": "draw_diagram", "args": {"id": "decision", "direction": "TD", "nodes": [{"id": "d", "label": "Δ > 0 ?", "shape": "diamond"}, {"id": "o", "label": "2 solutions", "color": "green"}, {"id": "n", "label": "0 ou 1 solution", "color": "orange"}], "edges": [{"from": "d", "to": "o", "label": "oui"}, {"from": "d", "to": "n", "label": "non"}]}}
 
 Outils du tableau (nom, description, arguments) :
 ${TOOLS}`;

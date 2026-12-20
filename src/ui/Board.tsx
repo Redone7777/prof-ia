@@ -17,11 +17,6 @@ async function loadBoardFonts() {
   await Promise.race([Promise.all([document.fonts.load("20px Excalifont", "aé²"), document.fonts.load("20px \"Comic Shanns\"", "a")]), timeout]);
 }
 
-async function parseMermaid(definition: string) {
-  const { parseMermaidToExcalidraw } = await import("@excalidraw/mermaid-to-excalidraw");
-  return parseMermaidToExcalidraw(definition, { themeVariables: { fontSize: "20px" } });
-}
-
 export function Board({ onEngine }: { onEngine: (engine: BoardEngine) => void }) {
   const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
 
@@ -31,7 +26,7 @@ export function Board({ onEngine }: { onEngine: (engine: BoardEngine) => void })
     // Les textes sont mesurés à leur création : la police manuscrite doit être chargée avant.
     void loadBoardFonts().then(() => {
       if (cancelled) return;
-      const engine = new BoardEngine({ api, convert: convertToExcalidrawElements, parseMermaid, measure });
+      const engine = new BoardEngine({ api, convert: convertToExcalidrawElements, measure });
       // Moteur recréé sur un tableau déjà rempli (rechargement à chaud) : il retrouve les éléments dessinés.
       const elements = [...api.getSceneElements()];
       if (elements.length > 0) engine.restore({ elements, files: {}, items: [], part: 0, layout: { order: [], boxes: {} } });
