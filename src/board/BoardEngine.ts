@@ -31,7 +31,7 @@ export interface EngineDeps {
 
 const CANCEL = Symbol("annulé");
 const CANCELLED: ApplyResult = { ok: false, error: "annulé (interruption)" };
-const MARK_LABEL = { circle: "entouré", underline: "souligné", arrow: "pointé" } as const;
+const MARK_LABEL = { circle: "entouré", underline: "souligné", arrow: "pointé", marker: "surligné" } as const;
 const boardId = (e: El): string | undefined => e.customData?.boardId;
 /** Id d'un élément d'un exercice précédent (archivé par new_section). */
 const ARCHIVED = /^p\d+:/;
@@ -181,20 +181,27 @@ export class BoardEngine {
     const hlId = `${cmd.targetId}-hl`;
     const tag = (els: ExcalidrawElement[]) => (els as El[]).map((e) => ({ ...e, customData: { boardId: hlId } }) as El);
     const scene = this.scene().filter((e) => boardId(e) !== hlId);
-    await this.draw(scene, tag(this.deps.convert(renderHighlight(cmd.kind, target.box), { regenerateIds: true })), [], { mode: "grow", ms: 600 });
-    target.summary = `${target.summary.replace(/ · (entouré|souligné|pointé)$/, "")} · ${MARK_LABEL[cmd.kind]}`;
+    const marks = tag(this.deps.convert(renderHighlight(cmd.kind, target.box, cmd.color), { regenerateIds: true }));
+    if (cmd.kind === "marker") {
+      // Surligneur derrière la cible : ses éléments repassent par-dessus le fluo.
+      const own = scene.filter((e) => boardId(e) === cmd.targetId);
+      await this.draw(scene.filter((e) => boardId(e) !== cmd.targetId), marks, [], { mode: "fade", ms: 500 }, own);
+    } else {
+      await this.draw(scene, marks, [], { mode: "grow", ms: 600 });
+    }
+    target.summary = `${target.summary.replace(/ · (entouré|souligné|pointé|surligné)$/, "")} · ${MARK_LABEL[cmd.kind]}`;
     if (cmd.note) {
       this.check(epoch);
-      await this.block({ type: "write_text", id: `${cmd.targetId}-note`, text: cmd.note, style: "note" }, `${cmd.targetId}-note`, epoch, cmd.targetId);
+      await this.block({ type: "write_text", id: `${cmd.targetId}-note`, text: cmd.note, style: "note", ...(cmd.color && cmd.kind !== "marker" ? { color: cmd.color } : {}) }, `${cmd.targetId}-note`, epoch, cmd.targetId);
     }
     return { ok: true };
   }
 
-  private async draw(kept: El[], fresh: El[], files: BinaryFileData[], anim: { mode: AnimationMode; ms: number }) {
+  private async draw(kept: El[], fresh: El[], files: BinaryFileData[], anim: { mode: AnimationMode; ms: number }, above: El[] = []) {
     if (files.length > 0) this.deps.api.addFiles(files);
     const animate = this.deps.animate !== false;
     const initial = animate ? fresh.map((e, i) => frameOf(e, anim.mode, localProgress(0, i, fresh.length))) : fresh;
-    this.deps.api.updateScene({ elements: [...kept, ...initial] as unknown as ExcalidrawElement[], captureUpdate: "NEVER" as any });
+    this.deps.api.updateScene({ elements: [...kept, ...initial, ...above] as unknown as ExcalidrawElement[], captureUpdate: "NEVER" as any });
     this.deps.api.scrollToContent(fresh as unknown as ExcalidrawElement[], { animate: true, fitToContent: false });
     if (animate) await this.animator.play(fresh, anim.mode, anim.ms);
   }

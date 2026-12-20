@@ -185,3 +185,14 @@ test("reset : nouvelle séance, tableau vierge", async () => {
   await engine.apply({ type: "write_step", id: "s1", number: 1, text: "b" });
   expect(engine.items()[0].box.x).toBe(40);
 });
+test("surligner : le fluo est placé derrière l'élément ciblé (comme un vrai surligneur)", async () => {
+  const api = fakeApi();
+  const engine = new BoardEngine(deps(api) as any);
+  await engine.apply({ type: "write_step", id: "s1", number: 1, text: "a = 2" });
+  await engine.apply({ type: "write_step", id: "s2", number: 2, text: "b = 3" });
+  expect((await engine.apply({ type: "highlight", targetId: "s1", kind: "marker", color: "green" })).ok).toBe(true);
+  const ids = api.getSceneElements().map((e: any) => e.customData?.boardId);
+  expect(ids.indexOf("s1-hl")).toBeLessThan(ids.indexOf("s1"));
+  expect(ids.lastIndexOf("s1-hl")).toBeLessThan(ids.indexOf("s1"));
+  expect(engine.items().find((i) => i.id === "s1")!.summary).toMatch(/ · surligné$/);
+});

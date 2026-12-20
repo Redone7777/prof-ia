@@ -1,13 +1,19 @@
 export type BoardCommand =
-  | { type: "write_step"; id: string; number: number; text: string }
-  | { type: "write_formula"; id: string; latex: string }
-  | { type: "write_text"; id: string; text: string; style: "keyword" | "note" | "title" }
+  | { type: "write_step"; id: string; number: number; text: string; color?: PenColor }
+  | { type: "write_formula"; id: string; latex: string; color?: PenColor }
+  | { type: "write_text"; id: string; text: string; style: "keyword" | "note" | "title"; color?: PenColor }
   | { type: "write_code"; id: string; code: string; language: string }
-  | { type: "draw_diagram"; id: string; direction: "LR" | "TD"; nodes: DiagramNode[]; edges: DiagramEdge[] }
-  | { type: "write_derivation"; id: string; nodes: DerivNode[] }
-  | { type: "draw_tree"; id: string; nodes: TreeNode[] }
-  | { type: "highlight"; targetId: string; kind: "circle" | "underline" | "arrow"; note?: string }
+  | { type: "draw_diagram"; id: string; direction: "LR" | "TD"; nodes: DiagramNode[]; edges: DiagramEdge[]; color?: PenColor }
+  | { type: "write_derivation"; id: string; nodes: DerivNode[]; color?: PenColor }
+  | { type: "draw_tree"; id: string; nodes: TreeNode[]; color?: PenColor }
+  | { type: "highlight"; targetId: string; kind: MarkKind; note?: string; color?: PenColor }
   | { type: "new_section" };
+
+/** Couleurs de stylo (et de surligneur) disponibles pour le prof. */
+export const PEN_COLORS = ["black", "blue", "red", "green", "orange", "purple", "yellow"] as const;
+export type PenColor = (typeof PEN_COLORS)[number];
+export const MARK_KINDS = ["circle", "underline", "arrow", "marker"] as const;
+export type MarkKind = (typeof MARK_KINDS)[number];
 
 export const DIAGRAM_SHAPES = ["box", "round", "circle", "double_circle", "diamond"] as const;
 export type DiagramShape = (typeof DIAGRAM_SHAPES)[number];

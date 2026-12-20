@@ -75,3 +75,14 @@ test("draw_tree : nœuds avec étiquette et enfants, un vrai arbre", () => {
   expect(err([{ id: "a", label: "A", children: ["z"] }])).toMatch(/enfant inconnu « z »/);
   expect(err([{ id: "a", label: "A" }, { id: "b", label: "B" }])).toMatch(/une seule racine/);
 });
+test("couleur de stylo facultative, surligner et couleur du marquage", () => {
+  expect(parseToolCall("write_step", { id: "s", number: 1, text: "a", color: "blue" })).toEqual({ ok: true, command: { type: "write_step", id: "s", number: 1, text: "a", color: "blue" } });
+  expect(parseToolCall("write_step", { id: "s", number: 1, text: "a" })).toEqual({ ok: true, command: { type: "write_step", id: "s", number: 1, text: "a" } });
+  const bad = parseToolCall("write_text", { id: "t", text: "a", style: "note", color: "fuchsia" });
+  expect(bad.ok ? "" : bad.error).toMatch(/color/);
+  expect(parseToolCall("highlight", { target_id: "s", kind: "marker", color: "yellow" })).toEqual({ ok: true, command: { type: "highlight", targetId: "s", kind: "marker", color: "yellow" } });
+  for (const name of ["write_step", "write_formula", "write_text", "draw_diagram", "draw_tree", "write_derivation", "highlight"]) {
+    const decl = TOOL_DECLARATIONS.find((t) => t.name === name)!;
+    expect((decl.parameters as any).properties.color, name).toBeDefined();
+  }
+});

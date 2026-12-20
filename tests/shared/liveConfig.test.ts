@@ -45,3 +45,8 @@ test("le prompt dit quand utiliser l'arbre de dérivation et l'arbre syntaxique"
   expect(SYSTEM_PROMPT).toMatch(/draw_tree/);
   expect(SYSTEM_PROMPT).toMatch(/AST/);
 });
+test("le prompt encourage les couleurs et la mise en valeur (surligner, entourer, souligner) avec mesure", () => {
+  expect(SYSTEM_PROMPT).toMatch(/couleurs?/);
+  expect(SYSTEM_PROMPT).toMatch(/marker/);
+  expect(SYSTEM_PROMPT).toMatch(/surligne/);
+});

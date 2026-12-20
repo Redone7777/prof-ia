@@ -1,7 +1,12 @@
 import { Behavior, Type, type FunctionDeclaration, type Schema } from "@google/genai";
-import { DIAGRAM_SHAPES, type BoardCommand, type DerivNode, type DiagramEdge, type DiagramNode, type TreeNode } from "../src/board/types.ts";
+import { DIAGRAM_SHAPES, MARK_KINDS, PEN_COLORS, type BoardCommand, type DerivNode, type DiagramEdge, type DiagramNode, type TreeNode } from "../src/board/types.ts";
 
 const str = (description: string): Schema => ({ type: Type.STRING, description });
+const COLOR: Schema = {
+  type: Type.STRING,
+  enum: [...PEN_COLORS],
+  description: "Couleur du stylo (noir par défaut) : blue pour les titres et définitions, red pour un piège ou une erreur, green pour un résultat juste, orange ou purple pour varier. Deux ou trois couleurs par tableau suffisent.",
+};
 const ID = str("Identifiant stable de l'élément, par ex. step-1, formula-2, graph-1. Réutiliser un id remplace l'élément.");
 
 function tool(name: string, description: string, properties: Record<string, Schema>, required: string[]): FunctionDeclaration {
@@ -18,15 +23,18 @@ export const TOOL_DECLARATIONS: FunctionDeclaration[] = [
     id: ID,
     number: { type: Type.INTEGER, description: "Numéro de l'étape." },
     text: str("Contenu court de l'étape. Les maths peuvent être en TeX entre $…$."),
+    color: COLOR,
   }, ["id", "number", "text"]),
   tool("write_formula", "Écrit une formule mathématique mise en valeur.", {
     id: ID,
     latex: str("Formule en LaTeX, sans délimiteurs $."),
+    color: COLOR,
   }, ["id", "latex"]),
   tool("write_text", "Écrit un mot-clé encadré, une courte note ou un titre.", {
     id: ID,
     text: str("Texte très court."),
     style: { type: Type.STRING, enum: ["keyword", "note", "title"], description: "keyword = encadré, note = annotation, title = titre." },
+    color: COLOR,
   }, ["id", "text", "style"]),
   tool("write_code", "Écrit un court bloc de code.", {
     id: ID,
@@ -62,6 +70,7 @@ export const TOOL_DECLARATIONS: FunctionDeclaration[] = [
         required: ["from", "to"],
       },
     },
+    color: COLOR,
   }, ["id", "nodes"]),
   tool("write_derivation", "Écrit un arbre de dérivation (typage, déduction naturelle, sémantique) ou une règle d'inférence : prémisses au-dessus d'une barre, conclusion dessous, nom de la règle à droite.", {
     id: ID,
@@ -79,6 +88,7 @@ export const TOOL_DECLARATIONS: FunctionDeclaration[] = [
         required: ["id", "judgment"],
       },
     },
+    color: COLOR,
   }, ["id", "nodes"]),
   tool("draw_tree", "Dessine un arbre syntaxique (AST, arbre d'analyse, arbre d'expression) : la racine en haut, ses enfants dessous, reliés par des traits.", {
     id: ID,
@@ -95,10 +105,12 @@ export const TOOL_DECLARATIONS: FunctionDeclaration[] = [
         required: ["id", "label"],
       },
     },
+    color: COLOR,
   }, ["id", "nodes"]),
-  tool("highlight", "Entoure, souligne ou pointe un élément déjà au tableau, avec une note courte facultative.", {
+  tool("highlight", "Met en valeur un élément déjà au tableau : l'entoure, le souligne, le pointe d'une flèche ou le surligne au fluo, avec une note courte facultative.", {
     target_id: str("Id de l'élément visé."),
-    kind: { type: Type.STRING, enum: ["circle", "underline", "arrow"], description: "Type de marquage (circle par défaut)." },
+    kind: { type: Type.STRING, enum: [...MARK_KINDS], description: "circle = entourer (par défaut), underline = souligner, arrow = pointer, marker = surligner au fluo (posé derrière l'élément)." },
+    color: { type: Type.STRING, enum: [...PEN_COLORS], description: "Couleur du marquage : orange par défaut pour entourer, souligner ou pointer ; jaune par défaut pour surligner (aussi green, blue, red, purple…)." },
     note: str("Courte annotation facultative."),
   }, ["target_id"]),
   tool("new_section", "Nouvel exercice ou nouvelle partie : rien n'est effacé, la suite s'écrit dans une nouvelle colonne. Les éléments précédents restent au tableau, renommés p1:<id>, p2:<id>…", {}, []),
@@ -222,31 +234,37 @@ function parseDerivation(a: Record<string, unknown>): BoardCommand {
   return { type: "write_derivation", id, nodes };
 }
 
+/** Couleur de stylo facultative : rien si absente. */
+function color(a: Record<string, unknown>): { color?: (typeof PEN_COLORS)[number] } {
+  return a.color === undefined || a.color === null ? {} : { color: oneOf(a.color, PEN_COLORS, "color") };
+}
+
 /** Valide un appel d'outil du modèle et le traduit en commande de tableau. */
 export function parseToolCall(name: string, rawArgs: unknown): Parsed {
   const a = (rawArgs && typeof rawArgs === "object" ? rawArgs : {}) as Record<string, unknown>;
   try {
     switch (name) {
       case "write_step":
-        return ok({ type: "write_step", id: field(a, "id", "string"), number: field(a, "number", "integer"), text: field(a, "text", "string") });
+        return ok({ type: "write_step", id: field(a, "id", "string"), number: field(a, "number", "integer"), text: field(a, "text", "string"), ...color(a) });
       case "write_formula":
-        return ok({ type: "write_formula", id: field(a, "id", "string"), latex: field(a, "latex", "string") });
+        return ok({ type: "write_formula", id: field(a, "id", "string"), latex: field(a, "latex", "string"), ...color(a) });
       case "write_text":
-        return ok({ type: "write_text", id: field(a, "id", "string"), text: field(a, "text", "string"), style: oneOf(a.style, ["keyword", "note", "title"], "style") });
+        return ok({ type: "write_text", id: field(a, "id", "string"), text: field(a, "text", "string"), style: oneOf(a.style, ["keyword", "note", "title"], "style"), ...color(a) });
       case "write_code":
         return ok({ type: "write_code", id: field(a, "id", "string"), code: field(a, "code", "string"), language: field(a, "language", "string") });
       case "draw_diagram":
-        return ok(parseDiagram(a));
+        return ok({ ...parseDiagram(a), ...color(a) } as BoardCommand);
       case "write_derivation":
-        return ok(parseDerivation(a));
+        return ok({ ...parseDerivation(a), ...color(a) } as BoardCommand);
       case "draw_tree":
-        return ok(parseTree(a));
+        return ok({ ...parseTree(a), ...color(a) } as BoardCommand);
       case "highlight": {
         const note = field(a, "note", "string", true);
         return ok({
           type: "highlight",
           targetId: field(a, "target_id", "string"),
-          kind: oneOf(a.kind, ["circle", "underline", "arrow"], "kind", "circle"),
+          kind: oneOf(a.kind, MARK_KINDS, "kind", "circle"),
+          ...color(a),
           ...(note ? { note } : {}),
         });
       }

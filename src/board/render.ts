@@ -6,12 +6,20 @@ import type { ExcalidrawElementSkeleton } from "@excalidraw/excalidraw/data/tran
 import type { BinaryFileData } from "@excalidraw/excalidraw/types";
 import { texToSvg } from "./math.ts";
 import { wrapText } from "./text.ts";
-import type { BoardCommand, Box } from "./types.ts";
+import type { BoardCommand, Box, MarkKind, PenColor } from "./types.ts";
 
 /** Valeurs de FONT_FAMILY d'Excalidraw 0.18 (recopiées pour ne pas charger le paquet hors navigateur). */
 export const FONT = { Excalifont: 5, ComicShanns: 8 } as const;
 export const INK = "#1e1e1e";
 export const ACCENT = "#e8590c";
+/** Couleurs de stylo : lisibles sur fond blanc. */
+export const PEN: Record<PenColor, string> = {
+  black: INK, blue: "#1971c2", red: "#e03131", green: "#2f9e44", orange: "#e8590c", purple: "#7048e8", yellow: "#f08c00",
+};
+/** Couleurs de surligneur (fluo pâle, posé derrière le texte). */
+export const MARKER: Record<PenColor, string> = {
+  black: "#ffec99", yellow: "#ffec99", blue: "#a5d8ff", red: "#ffc9c9", green: "#b2f2bb", orange: "#ffd8a8", purple: "#d0bfff",
+};
 const LINE_HEIGHT = 1.25;
 const STEP_SIZE = 28;
 const STEP_INDENT = 44;
@@ -43,10 +51,11 @@ export function splitTex(text: string): string | null {
 
 let fileCounter = 0;
 /** Formule en image ; réduite proportionnellement si elle dépasse maxWidth. */
-function svgImage(latex: string, x: number, y: number, maxWidth: number): { element: Skeleton; file: BinaryFileData; width: number; height: number } {
+function svgImage(latex: string, x: number, y: number, maxWidth: number, color = INK): { element: Skeleton; file: BinaryFileData; width: number; height: number } {
   const tex = texToSvg(latex);
   const scale = Math.min(1, maxWidth / tex.width);
-  const { svg } = tex;
+  // MathJax dessine en « currentColor », noir dans une image : on y met la couleur du stylo.
+  const svg = tex.svg.split("currentColor").join(color);
   const width = Math.floor(tex.width * scale);
   const height = Math.ceil(tex.height * scale);
   const id = `tex-${Date.now().toString(36)}-${fileCounter++}` as BinaryFileData["id"];
@@ -76,43 +85,44 @@ const result = (elements: Skeleton[], files: BinaryFileData[], width: number, he
 /** Traduit une commande en éléments Excalidraw placés à partir de (0, 0). */
 export async function renderCommand(cmd: BlockCommand, ctx: RenderContext): Promise<Rendered> {
   const W = ctx.columnWidth;
+  const ink = "color" in cmd && cmd.color ? PEN[cmd.color] : INK;
   switch (cmd.type) {
     case "write_step": {
       // Numéro séparé du cercle : un label ferait grandir le cercle (Excalidraw l'adapte au texte).
       const label = String(cmd.number);
       const numSize = 18;
-      const circle: Skeleton = { type: "ellipse", x: 0, y: 2, width: 30, height: 30, strokeColor: INK, strokeWidth: 2 } as Skeleton;
+      const circle: Skeleton = { type: "ellipse", x: 0, y: 2, width: 30, height: 30, strokeColor: ink, strokeWidth: 2 } as Skeleton;
       const num: Skeleton = {
-        type: "text", text: label, fontSize: numSize, fontFamily: FONT.Excalifont, strokeColor: INK,
+        type: "text", text: label, fontSize: numSize, fontFamily: FONT.Excalifont, strokeColor: ink,
         x: 15 - ctx.measure(label, numSize) / 2, y: 17 - (numSize * LINE_HEIGHT) / 2,
       } as Skeleton;
       const badge = [circle, num];
       const text = stepText(cmd.text);
       const tex = splitTex(text);
       if (tex) {
-        const img = svgImage(tex, STEP_INDENT, 0, W - STEP_INDENT);
+        const img = svgImage(tex, STEP_INDENT, 0, W - STEP_INDENT, ink);
         return result([...badge, img.element], [img.file], STEP_INDENT + img.width, Math.max(34, img.height));
       }
-      const t = textBlock(text, STEP_INDENT, 0, STEP_SIZE, W - STEP_INDENT, ctx);
+      const t = textBlock(text, STEP_INDENT, 0, STEP_SIZE, W - STEP_INDENT, ctx, { strokeColor: ink });
       return result([...badge, t.element], [], STEP_INDENT + t.width, Math.max(34, t.height));
     }
     case "write_formula": {
-      const img = svgImage(cmd.latex, 0, 0, W);
+      const img = svgImage(cmd.latex, 0, 0, W, ink);
       return result([img.element], [img.file], img.width, img.height);
     }
     case "write_text": {
       if (cmd.style === "keyword") {
         const pad = 12;
-        const t = textBlock(toHandwritten(cmd.text), pad, pad, 24, W - 2 * pad, ctx);
-        const frame: Skeleton = { type: "rectangle", x: 0, y: 0, width: t.width + 2 * pad, height: t.height + 2 * pad, strokeColor: INK, strokeWidth: 2, roundness: { type: 3 } } as Skeleton;
+        const t = textBlock(toHandwritten(cmd.text), pad, pad, 24, W - 2 * pad, ctx, { strokeColor: ink });
+        const frame: Skeleton = { type: "rectangle", x: 0, y: 0, width: t.width + 2 * pad, height: t.height + 2 * pad, strokeColor: ink, strokeWidth: 2, roundness: { type: 3 } } as Skeleton;
         return result([frame, t.element], [], t.width + 2 * pad, t.height + 2 * pad);
       }
       if (cmd.style === "title") {
-        const t = textBlock(toHandwritten(cmd.text), 0, 0, 30, W, ctx);
-        const rule: Skeleton = { type: "line", x: 0, y: t.height + 4, points: [[0, 0], [t.width, 0]], strokeColor: INK, strokeWidth: 2 } as Skeleton;
+        const t = textBlock(toHandwritten(cmd.text), 0, 0, 30, W, ctx, { strokeColor: ink });
+        const rule: Skeleton = { type: "line", x: 0, y: t.height + 4, points: [[0, 0], [t.width, 0]], strokeColor: ink, strokeWidth: 2 } as Skeleton;
         return result([t.element, rule], [], t.width, t.height + 8);
       }
-      const t = textBlock(toHandwritten(cmd.text), 0, 0, 22, W, ctx, { strokeColor: "#c2410c" });
+      const t = textBlock(toHandwritten(cmd.text), 0, 0, 22, W, ctx, { strokeColor: cmd.color ? ink : "#c2410c" });
       return result([t.element], [], t.width, t.height);
     }
     case "write_code": {
@@ -123,7 +133,7 @@ export async function renderCommand(cmd: BlockCommand, ctx: RenderContext): Prom
       const height = Math.ceil(lines.length * size * LINE_HEIGHT) + 2 * pad;
       return result([
         { type: "rectangle", x: 0, y: 0, width, height, backgroundColor: "#f1f3f5", fillStyle: "solid", strokeColor: "#ced4da", roundness: { type: 3 } } as Skeleton,
-        { type: "text", x: pad, y: pad, text: lines.join("\n"), fontSize: size, fontFamily: FONT.ComicShanns, strokeColor: INK } as Skeleton,
+        { type: "text", x: pad, y: pad, text: lines.join("\n"), fontSize: size, fontFamily: FONT.ComicShanns, strokeColor: ink } as Skeleton,
       ], [], width, height);
     }
     case "write_derivation": {
@@ -134,7 +144,7 @@ export async function renderCommand(cmd: BlockCommand, ctx: RenderContext): Prom
       type Look = { image: ReturnType<typeof svgImage> } | { text: string; width: number };
       const look = new Map<string, Look>(cmd.nodes.map((n): [string, Look] => {
         const shown = stepText(`$${n.judgment}$`);
-        if (/\$/.test(shown)) return [n.judgment, { image: svgImage(n.judgment, 0, 0, Infinity) }];
+        if (/\$/.test(shown)) return [n.judgment, { image: svgImage(n.judgment, 0, 0, Infinity, ink) }];
         const text = boardGlyphs(shown);
         return [n.judgment, { text, width: ctx.measure(text, JUDG_SIZE) }];
       }));
@@ -155,10 +165,10 @@ export async function renderCommand(cmd: BlockCommand, ctx: RenderContext): Prom
             files.push(l.image.file);
             return { ...l.image.element, x: it.x, y: it.y } as Skeleton;
           }
-          return { type: "text", x: it.x, y: it.y, text: l.text, fontSize: JUDG_SIZE, fontFamily: FONT.Excalifont, strokeColor: INK } as Skeleton;
+          return { type: "text", x: it.x, y: it.y, text: l.text, fontSize: JUDG_SIZE, fontFamily: FONT.Excalifont, strokeColor: ink } as Skeleton;
         }
-        if (it.kind === "bar") return { type: "line", x: it.x, y: it.y, points: [[0, 0], [it.width, 0]], strokeColor: INK, strokeWidth: 2 } as Skeleton;
-        return { type: "text", x: it.x, y: it.y, text: boardGlyphs(it.text), fontSize: RULE_SIZE, fontFamily: FONT.Excalifont, strokeColor: INK } as Skeleton;
+        if (it.kind === "bar") return { type: "line", x: it.x, y: it.y, points: [[0, 0], [it.width, 0]], strokeColor: ink, strokeWidth: 2 } as Skeleton;
+        return { type: "text", x: it.x, y: it.y, text: boardGlyphs(it.text), fontSize: RULE_SIZE, fontFamily: FONT.Excalifont, strokeColor: ink } as Skeleton;
       });
       return normalizeDiagram(elements, files, W);
     }
@@ -173,14 +183,16 @@ export async function renderCommand(cmd: BlockCommand, ctx: RenderContext): Prom
       );
       const elements: Skeleton[] = lay.items.map((it) =>
         it.kind === "label"
-          ? ({ type: "text", x: it.x, y: it.y, text: it.node.label, fontSize: SIZE, fontFamily: FONT.Excalifont, strokeColor: INK } as Skeleton)
-          : ({ type: "line", x: it.x1, y: it.y1, points: [[0, 0], [it.x2 - it.x1, it.y2 - it.y1]], strokeColor: INK, strokeWidth: 1.5 } as Skeleton),
+          ? ({ type: "text", x: it.x, y: it.y, text: it.node.label, fontSize: SIZE, fontFamily: FONT.Excalifont, strokeColor: ink } as Skeleton)
+          : ({ type: "line", x: it.x1, y: it.y1, points: [[0, 0], [it.x2 - it.x1, it.y2 - it.y1]], strokeColor: ink, strokeWidth: 1.5 } as Skeleton),
       );
       return normalizeDiagram(elements, [], W);
     }
     case "draw_diagram": {
       const parsed = await ctx.parseMermaid(toMermaid(cmd));
-      return normalizeDiagram(parsed.elements as Skeleton[], Object.values(parsed.files ?? {}), W);
+      let els = parsed.elements as Skeleton[];
+      if (cmd.color) els = els.map((e) => ({ ...e, strokeColor: ink, ...(e.label ? { label: { ...e.label, strokeColor: ink } } : {}) }) as Skeleton);
+      return normalizeDiagram(els, Object.values(parsed.files ?? {}), W);
     }
   }
 }
@@ -205,8 +217,16 @@ function normalizeDiagram(elements: Skeleton[], files: BinaryFileData[], maxWidt
 }
 
 /** Marquage d'un élément existant, en coordonnées du tableau. */
-export function renderHighlight(kind: "circle" | "underline" | "arrow", t: Box): Skeleton[] {
-  const base = { strokeColor: ACCENT, strokeWidth: 2.5 };
+export function renderHighlight(kind: MarkKind, t: Box, color?: PenColor): Skeleton[] {
+  if (kind === "marker") {
+    // Surligneur : fluo pâle sans contour, un peu plus grand que la cible (posé derrière elle).
+    const mx = 8, my = 4;
+    return [{
+      type: "rectangle", x: t.x - mx, y: t.y - my, width: t.width + 2 * mx, height: t.height + 2 * my,
+      strokeColor: "transparent", backgroundColor: MARKER[color ?? "yellow"], fillStyle: "solid", roughness: 1, roundness: { type: 3 },
+    } as Skeleton];
+  }
+  const base = { strokeColor: color ? PEN[color] : ACCENT, strokeWidth: 2.5 };
   if (kind === "circle") {
     const m = 14;
     return [{ type: "ellipse", x: t.x - m * 1.6, y: t.y - m, width: t.width + m * 3.2, height: t.height + 2 * m, ...base } as Skeleton];

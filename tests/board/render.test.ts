@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { renderCommand, renderHighlight, splitTex } from "../../src/board/render.ts";
+import { renderCommand, renderHighlight, splitTex, PEN, MARKER, ACCENT } from "../../src/board/render.ts";
 
 const ctx = { measure: (s: string, size: number) => s.length * size * 0.5, columnWidth: 560, parseMermaid: async () => ({ elements: [] }) };
 
@@ -124,4 +124,35 @@ test("draw_tree : arbre syntaxique écrit à la main, traits sans flèche du par
   const lines = r.elements.filter((e: any) => e.type === "line" || e.type === "arrow");
   expect(lines).toHaveLength(5);
   expect(lines.every((l: any) => l.type === "line")).toBe(true);
+});
+test("couleur de stylo : étape (pastille comprise), formule, schéma et arbre dans la couleur choisie", async () => {
+  const blue = PEN.blue;
+  const step = await renderCommand({ type: "write_step", id: "s", number: 1, text: "a = 2", color: "blue" }, ctx);
+  expect(step.elements.every((e: any) => e.strokeColor === blue)).toBe(true);
+  const f = await renderCommand({ type: "write_formula", id: "f", latex: "x^2", color: "red" }, ctx);
+  const svg = decodeURIComponent(escape(atob(String((f.files[0] as any).dataURL).split(",")[1])));
+  expect(svg).toContain(PEN.red);
+  expect(svg).not.toContain("currentColor");
+  const tree = await renderCommand({ type: "draw_tree", id: "t", color: "green", nodes: [{ id: "a", label: "+", children: ["b"] }, { id: "b", label: "1", children: [] }] }, ctx);
+  expect(tree.elements.every((e: any) => e.strokeColor === PEN.green)).toBe(true);
+  const diag = await renderCommand({ type: "draw_diagram", id: "d", direction: "LR", color: "purple", nodes: [{ id: "a", label: "A", shape: "box" }], edges: [] },
+    { ...ctx, parseMermaid: async () => ({ elements: [{ type: "rectangle", x: 0, y: 0, width: 50, height: 30, label: { text: "A" } }] }) } as any);
+  expect((diag.elements[0] as any).strokeColor).toBe(PEN.purple);
+  expect((diag.elements[0] as any).label.strokeColor).toBe(PEN.purple);
+});
+test("sans couleur : le noir habituel (et l'orange des notes)", async () => {
+  const step = await renderCommand({ type: "write_step", id: "s", number: 1, text: "a = 2" }, ctx);
+  expect(step.elements.every((e: any) => e.strokeColor === PEN.black)).toBe(true);
+});
+test("surligner : rectangle de fluo sans contour autour de la cible ; les autres marques dans la couleur choisie", () => {
+  const box = { x: 100, y: 50, width: 200, height: 40 };
+  const [m] = renderHighlight("marker", box, "green") as any[];
+  expect(m.type).toBe("rectangle");
+  expect(m.strokeColor).toBe("transparent");
+  expect(m.backgroundColor).toBe(MARKER.green);
+  expect(m.x).toBeLessThan(box.x);
+  expect(m.x + m.width).toBeGreaterThan(box.x + box.width);
+  expect((renderHighlight("marker", box) as any[])[0].backgroundColor).toBe(MARKER.yellow);
+  expect((renderHighlight("underline", box, "blue") as any[])[0].strokeColor).toBe(PEN.blue);
+  expect((renderHighlight("circle", box) as any[])[0].strokeColor).toBe(ACCENT);
 });

@@ -31,7 +31,7 @@ export function Sidebar({ messages, items }: { messages: ChatMessage[]; items: B
         ) : (
           <ul>
             {items.map((i) => (
-              <li key={i.id} className={/ · (entouré|souligné|pointé)$/.test(i.summary) ? "marked" : undefined}>
+              <li key={i.id} className={/ · (entouré|souligné|pointé|surligné)$/.test(i.summary) ? "marked" : undefined}>
                 <b>{i.id}</b> · {i.summary}
               </li>
             ))}
