@@ -2,7 +2,7 @@ import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { BinaryFileData, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { Animator, frameOf, localProgress, type AnimationMode } from "./animate.ts";
 import { Layout, type LayoutConfig, type LayoutState } from "./layout.ts";
-import { renderCommand, renderHighlight, type BlockCommand, type RenderContext } from "./render.ts";
+import { edgesOf, renderCommand, renderHighlight, type BlockCommand, type RenderContext } from "./render.ts";
 import { derivationRoot } from "./derivation.ts";
 import { treeRoot } from "./tree.ts";
 import type { BoardCommand, BoardItem, Box } from "./types.ts";
@@ -64,10 +64,11 @@ export function animationFor(cmd: BlockCommand, elements: El[]): { mode: Animati
 }
 
 function bounds(elements: El[]): Box {
-  const left = Math.min(...elements.map((e) => e.x));
-  const top = Math.min(...elements.map((e) => e.y));
-  const right = Math.max(...elements.map((e) => e.x + e.width));
-  const bottom = Math.max(...elements.map((e) => e.y + e.height));
+  const edges = elements.map((e) => edgesOf(e, e.width, e.height));
+  const left = Math.min(...edges.map((b) => b.left));
+  const top = Math.min(...edges.map((b) => b.top));
+  const right = Math.max(...edges.map((b) => b.right));
+  const bottom = Math.max(...edges.map((b) => b.bottom));
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
 

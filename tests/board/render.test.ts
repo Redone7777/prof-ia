@@ -156,3 +156,20 @@ test("surligner : rectangle de fluo sans contour autour de la cible ; les autres
   expect((renderHighlight("underline", box, "blue") as any[])[0].strokeColor).toBe(PEN.blue);
   expect((renderHighlight("circle", box) as any[])[0].strokeColor).toBe(ACCENT);
 });
+/** Bord droit réel d'un élément : texte mesuré, trait d'après ses points. */
+const rightEdge = (e: any) => e.x + (e.points ? Math.max(...e.points.map((p: number[]) => p[0])) : e.type === "text" ? ctx.measure(e.text, e.fontSize) : e.width);
+test("un grand arbre de dérivation tient vraiment dans la colonne, textes et règles compris, sans chevauchement", async () => {
+  const leaf = (id: string) => ({ id, judgment: `\\Gamma, x : num \\vdash ${id}${id}${id}${id}${id}${id} : num \\to num`, rule: "Var", premises: [] });
+  const r = await renderCommand({ type: "write_derivation", id: "d", nodes: [{ id: "r", judgment: "r", rule: "App", premises: ["a", "b", "c", "e"] }, ...["a", "b", "c", "e"].map(leaf)] }, ctx);
+  expect(Math.max(...r.elements.map(rightEdge))).toBeLessThanOrEqual(ctx.columnWidth + 0.5);
+  const row = r.elements.filter((e: any) => e.type === "text" && e.text.includes("⊢")).sort((p: any, q: any) => p.x - q.x) as any[];
+  expect(row).toHaveLength(4);
+  for (let i = 1; i < row.length; i++) expect(row[i].x).toBeGreaterThan(rightEdge(row[i - 1]));
+});
+test("un arbre syntaxique large tient dans la colonne et annonce sa vraie largeur", async () => {
+  const kids = Array.from({ length: 12 }, (_, i) => `expression${i}`);
+  const r = await renderCommand({ type: "draw_tree", id: "t", nodes: [{ id: "r", label: "e", children: kids }, ...kids.map((k) => ({ id: k, label: k, children: [] }))] }, ctx);
+  const right = Math.max(...r.elements.map(rightEdge));
+  expect(right).toBeLessThanOrEqual(ctx.columnWidth + 0.5);
+  expect(r.size.width).toBeGreaterThanOrEqual(Math.floor(right));
+});

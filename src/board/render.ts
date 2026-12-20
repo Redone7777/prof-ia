@@ -170,7 +170,7 @@ export async function renderCommand(cmd: BlockCommand, ctx: RenderContext): Prom
         if (it.kind === "bar") return { type: "line", x: it.x, y: it.y, points: [[0, 0], [it.width, 0]], strokeColor: ink, strokeWidth: 2 } as Skeleton;
         return { type: "text", x: it.x, y: it.y, text: boardGlyphs(it.text), fontSize: RULE_SIZE, fontFamily: FONT.Excalifont, strokeColor: ink } as Skeleton;
       });
-      return normalizeDiagram(elements, files, W);
+      return normalizeDiagram(elements, files, W, ctx, 0);
     }
     case "draw_tree": {
       // Arbre syntaxique écrit à la main : étiquettes en Excalifont, simples traits parent → enfant.
@@ -186,30 +186,54 @@ export async function renderCommand(cmd: BlockCommand, ctx: RenderContext): Prom
           ? ({ type: "text", x: it.x, y: it.y, text: it.node.label, fontSize: SIZE, fontFamily: FONT.Excalifont, strokeColor: ink } as Skeleton)
           : ({ type: "line", x: it.x1, y: it.y1, points: [[0, 0], [it.x2 - it.x1, it.y2 - it.y1]], strokeColor: ink, strokeWidth: 1.5 } as Skeleton),
       );
-      return normalizeDiagram(elements, [], W);
+      return normalizeDiagram(elements, [], W, ctx, 0);
     }
     case "draw_diagram": {
       const parsed = await ctx.parseMermaid(toMermaid(cmd));
       let els = parsed.elements as Skeleton[];
       if (cmd.color) els = els.map((e) => ({ ...e, strokeColor: ink, ...(e.label ? { label: { ...e.label, strokeColor: ink } } : {}) }) as Skeleton);
-      return normalizeDiagram(els, Object.values(parsed.files ?? {}), W);
+      return normalizeDiagram(els, Object.values(parsed.files ?? {}), W, ctx);
     }
   }
 }
 
-function normalizeDiagram(elements: Skeleton[], files: BinaryFileData[], maxWidth: number): Rendered {
+/**
+ * Vrais bords d'un élément. Un trait se mesure à ses points : Excalidraw donne 100 px de large
+ * à un trait sans largeur déclarée, et un trait peut partir vers la gauche.
+ */
+export function edgesOf(e: Record<string, any>, width: number, height: number) {
+  const x: number = e.x ?? 0;
+  const y: number = e.y ?? 0;
+  const points = e.points as number[][] | undefined;
+  const xs = points?.map((p) => p[0]) ?? [0, width];
+  const ys = points?.map((p) => p[1]) ?? [0, height];
+  return { left: x + Math.min(...xs), top: y + Math.min(...ys), right: x + Math.max(...xs), bottom: y + Math.max(...ys) };
+}
+
+/** Cale un schéma en (0, 0) et le réduit à la largeur donnée. `minFont` : taille de texte plancher (0 = proportionnel). */
+function normalizeDiagram(elements: Skeleton[], files: BinaryFileData[], maxWidth: number, ctx: RenderContext, minFont = 12): Rendered {
   if (elements.length === 0) return result([], files, 0, 0);
-  const left = Math.min(...elements.map((e) => e.x ?? 0));
-  const top = Math.min(...elements.map((e) => e.y ?? 0));
-  const right = Math.max(...elements.map((e) => (e.x ?? 0) + (e.width ?? 0)));
-  const bottom = Math.max(...elements.map((e) => (e.y ?? 0) + (e.height ?? 0)));
+  const edges = elements.map((e) => {
+    const isText = e.type === "text" && e.width === undefined;
+    const lines = isText ? String(e.text).split("\n") : [];
+    const size = e.fontSize ?? 20;
+    return edgesOf(
+      e,
+      isText ? Math.max(...lines.map((l) => ctx.measure(l, size))) : (e.width ?? 0),
+      isText ? lines.length * size * LINE_HEIGHT : (e.height ?? 0),
+    );
+  });
+  const left = Math.min(...edges.map((b) => b.left));
+  const top = Math.min(...edges.map((b) => b.top));
+  const right = Math.max(...edges.map((b) => b.right));
+  const bottom = Math.max(...edges.map((b) => b.bottom));
   const scale = Math.min(1, maxWidth / Math.max(1, right - left));
   const out = elements.map((e) => {
     const c: Skeleton = { ...e, x: ((e.x ?? 0) - left) * scale, y: ((e.y ?? 0) - top) * scale };
     if (e.width !== undefined) c.width = e.width * scale;
     if (e.height !== undefined) c.height = e.height * scale;
     if (e.points) c.points = e.points.map(([px, py]: number[]) => [px * scale, py * scale]);
-    if (e.fontSize) c.fontSize = Math.max(12, e.fontSize * scale);
+    if (e.fontSize) c.fontSize = Math.max(minFont, e.fontSize * scale);
     if (e.label?.fontSize) c.label = { ...e.label, fontSize: Math.max(12, e.label.fontSize * scale) };
     return c;
   });

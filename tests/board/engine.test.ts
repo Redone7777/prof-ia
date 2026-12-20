@@ -196,3 +196,19 @@ test("surligner : le fluo est placé derrière l'élément ciblé (comme un vrai
   expect(ids.lastIndexOf("s1-hl")).toBeLessThan(ids.indexOf("s1"));
   expect(engine.items().find((i) => i.id === "s1")!.summary).toMatch(/ · surligné$/);
 });
+test("le cadre d'un arbre suit ses vrais bords : ses traits ne l'élargissent pas", async () => {
+  const api = fakeApi();
+  // Comme Excalidraw : un trait sans largeur déclarée reçoit 100 px par défaut, quels que soient ses points.
+  const real = (sk: any[]) => sk.map((s) => ({
+    ...s, id: `r${n++}`, version: 1, opacity: 100,
+    width: s.width || (s.points ? 100 : s.text.length * s.fontSize * 0.5),
+    height: s.height || (s.points ? 0 : s.fontSize * 1.25),
+  }));
+  const engine = new BoardEngine({ ...deps(api), convert: real } as any);
+  await engine.apply({ type: "draw_tree", id: "t", nodes: [{ id: "a", label: "a", children: ["long", "b"] }, { id: "long", label: "x".repeat(20), children: [] }, { id: "b", label: "b", children: [] }] });
+  const texts = api.getSceneElements().filter((e: any) => e.type === "text");
+  const left = Math.min(...texts.map((e: any) => e.x)), right = Math.max(...texts.map((e: any) => e.x + e.width));
+  const box = engine.items()[0].box;
+  expect(box.x).toBeCloseTo(left, 3);
+  expect(box.x + box.width).toBeCloseTo(right, 3);
+});
