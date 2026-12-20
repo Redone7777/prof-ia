@@ -1,4 +1,4 @@
-import { stripPhantomCalls } from "./continuation.ts";
+import { stripPhantomCalls } from "./speech.ts";
 
 export interface ChatMessage {
   role: "user" | "prof";
@@ -44,6 +44,7 @@ export function transcriptReducer(state: TranscriptState, action: TranscriptActi
         const last = messages[messages.length - 1];
         return { ...state, messages: [...messages.slice(0, -1), { ...last, text: shown(action.role, last.text + action.text) }] };
       }
+      if (action.text.trim() === "") return state;
       const flag = action.role === "user" && state.pendingInterrupt;
       return {
         ...state,

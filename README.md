@@ -2,10 +2,11 @@
 
 Un professeur particulier virtuel qui explique un exercice **à l'oral et au tableau en même temps**, en direct, et qu'on peut couper à tout moment.
 
-- La voix (Gemini Live) porte toute l'explication.
+- Un **cerveau** (modèle texte Gemini) prépare l'explication, phrase par phrase, avec ce qui s'écrit au tableau.
+- La **voix** (Gemini Live) t'écoute, accuse réception, puis dit ces phrases.
 - Le tableau (Excalidraw) n'affiche que l'essentiel : étapes, formules, schémas, mots-clés.
 - Chaque dessin attend que la voix arrive au bon moment avant d'apparaître.
-- Parle (ou écris) pendant l'explication : le prof s'arrête net, entoure la zone concernée et répond.
+- Parle (ou écris) pendant l'explication : le prof s'arrête net et répond. « Arrête » ou « attends » suffit à le faire taire.
 
 ## Prérequis
 
@@ -27,6 +28,15 @@ Puis ouvrir http://localhost:5173.
 | `http://localhost:5173` | Session avec le prof |
 | `http://localhost:5173/?demo` | Tableau seul : rejoue un exercice sans Gemini |
 | `http://localhost:5173/?sync=150` | Retarde les dessins de 150 ms (négatif pour les avancer) si le tableau semble en avance ou en retard sur la voix |
+
+## Modèles et quotas
+
+| Rôle | Modèle | Où le changer |
+|---|---|---|
+| Voix | `gemini-4-live` | `LIVE_MODEL` dans `shared/liveConfig.ts` |
+| Cerveau | `gemini-helium`, puis 3.8 Flash, 3.6 Flash, 4 Hydrogen et 3.5 Flash Lite si le précédent est épuisé ou muet | `BRAIN_MODELS` dans `server/lesson.ts` |
+
+Chaque question utilise une requête du cerveau. En gratuit (relevé le 20/12/2026) : 20 par jour et par modèle, 500 pour Flash Lite, voix illimitée.
 
 ## Séances et tableau
 
@@ -50,6 +60,14 @@ node scripts/e2e-interrupt.mjs <dossier>   # interruption pendant l'explication
 node scripts/e2e-errors.mjs                # micro refusé, jeton indisponible
 ```
 
+Sans serveur lancé, et sans toucher à tes séances :
+
+```bash
+node scripts/e2e-lecon.mjs                 # leçon, interruptions, bascule de clé (fausse voix, faux cerveau)
+node scripts/shot-board.mjs <dossier>      # captures de tableaux d'exemple, sans Gemini
+node scripts/e2e-reel.mjs <dossier> "question"   # vraie leçon : consomme du quota Gemini
+```
+
 Le test à la voix se fait à la main : voir [docs/test-oral.md](docs/test-oral.md).
 
 Test de l'historique des séances, sans appel à Gemini : `node scripts/e2e-seances.mjs <dossier>` (serveur lancé).
@@ -58,8 +76,8 @@ Test de l'historique des séances, sans appel à Gemini : `node scripts/e2e-sean
 
 | Dossier | Rôle |
 |---|---|
-| `server/` | Serveur Hono : délivre les jetons Gemini temporaires (`GET /api/token`) |
-| `shared/` | Configuration Gemini commune : prompt du prof, outils de dessin |
+| `server/` | Serveur Hono : délivre les jetons Gemini temporaires (`GET /api/token`) et les leçons du cerveau (`POST /api/lesson`) |
+| `shared/` | Configuration Gemini commune : prompts du cerveau et de la voix, outils de dessin, format des leçons |
 | `src/live/` | Session Gemini Live |
 | `src/audio/` | Micro (16 kHz) et lecture de la voix (24 kHz) |
 | `src/sync/` | File qui cale chaque dessin sur la lecture audio |

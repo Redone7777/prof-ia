@@ -8,7 +8,7 @@ import { seanceStore } from "../../server/seances.ts";
 
 const A = "AIzaSyAAAAAAAAAAAAAAAA1111";
 const B = "AIzaSyBBBBBBBBBBBBBBBB2222";
-async function setup(keys: string[], refuse: string[] = []) {
+async function setup(keys: string[], refuse: string[] = [], lesson: string[] | Error = []) {
   const dir = mkdtempSync(join(tmpdir(), "app-"));
   const ring = new KeyRing(join(dir, "keys.json"), keys);
   await ring.load();
@@ -17,6 +17,12 @@ async function setup(keys: string[], refuse: string[] = []) {
     ring,
     seances: seanceStore(join(dir, "seances")),
     makeClient: (key) => ({
+      models: {
+        generateContentStream: async () => {
+          if (lesson instanceof Error) throw lesson;
+          return (async function* () { for (const text of lesson) yield { text }; })();
+        },
+      },
       authTokens: {
         create: async () => {
           used.push(key);
@@ -68,4 +74,18 @@ test("une page d'un autre site est refusée", async () => {
   const { req } = await setup([A]);
   const res = await req("/api/keys", { method: "POST", body: JSON.stringify({ key: B }), headers: { origin: "https://evil.example" } });
   expect(res.status).toBe(403);
+});
+test("leçon : la réponse du cerveau est transmise au fil de l'eau", async () => {
+  const { req } = await setup([A], [], ['[{"say":', '"A"}]']);
+  const res = await req("/api/lesson", { method: "POST", body: JSON.stringify({ prompt: "?" }) });
+  expect(res.status).toBe(200);
+  expect(await res.text()).toBe('[{"say":"A"}]');
+});
+test("leçon : question vide → 400 ; cerveau indisponible → 503, sans mettre la clé de la voix de côté", async () => {
+  const { req, ring } = await setup([A], [], new Error("429 RESOURCE_EXHAUSTED"));
+  expect((await req("/api/lesson", { method: "POST", body: "{}" })).status).toBe(400);
+  const res = await req("/api/lesson", { method: "POST", body: JSON.stringify({ prompt: "?" }) });
+  expect(res.status).toBe(503);
+  expect((await res.json()).error).toMatch(/RESOURCE_EXHAUSTED/);
+  expect(ring.list(Date.now())[0].status).toBe("ok");
 });

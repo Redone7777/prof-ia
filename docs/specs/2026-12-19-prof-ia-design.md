@@ -2,6 +2,12 @@
 
 Date : 2026-12-19 · Source : `cahier_des_charges_assistant_ia.md` · Maquette validée : https://claude.ai/artifact/3fDVuvrvUtPQNqHoiq2xD8
 
+> **Mise à jour du 2026-12-20 : cerveau et voix séparés.** Les §4, 5, 6.2, 6.4, 7 et 8 décrivent la première version, où Gemini Live raisonnait, parlait et dessinait. En vrai il oubliait ses outils ou les récitait à l'oral, et la réflexion `MEDIUM` donnait 4,7 s de latence et un tableau vide. Désormais :
+> - **Cerveau** (`POST /api/lesson`, `server/lesson.ts`) : un modèle texte reçoit la question, la conversation, le tableau et la dernière image. Il renvoie au fil de l'eau un tableau JSON de « temps » `{ say, draw[] }`.
+> - **Voix** (`gemini-4-live`, sans outil) : accuse réception, puis lit mot pour mot chaque phrase reçue (« DIS : … »).
+> - **`LessonPlayer`** (navigateur) : dessine et fait dire un temps après l'autre. Un bruit met en pause puis la phrase est redite ; une nouvelle question remplace la leçon ; « arrête » l'annule.
+> - Approches écartées : réflexion plus forte en Live (essayée) ; outil « demander au cerveau » appelé par la voix (dépend encore de ses appels d'outils).
+
 ## 1. Intention
 
 Un professeur particulier virtuel qui explique un exercice **à l'oral et au tableau en même temps**, en direct, et qu'on peut couper à tout moment. La v1 doit cocher les 4 critères MVP du cahier des charges (§6) :

@@ -1,0 +1,57 @@
+import { expect, test } from "vitest";
+import { BRAIN_MODELS, streamLesson, type BrainClient } from "../../server/lesson.ts";
+
+const collect = async (it: AsyncIterable<string>) => { let s = ""; for await (const t of it) s += t; return s; };
+function brain(behaviour: (key: string, model: string) => string[] | Error) {
+  const calls: { key: string; params: any }[] = [];
+  const makeClient = (key: string): BrainClient => ({ models: { generateContentStream: async (params: any) => {
+    calls.push({ key, params });
+    const r = behaviour(key, params.model);
+    if (r instanceof Error) throw r;
+    return (async function* () { for (const text of r) yield { text }; })();
+  } } });
+  return { calls, makeClient };
+}
+
+test("le cerveau reçoit la question, l'image et la consigne, et répond au fil de l'eau en JSON", async () => {
+  const b = brain(() => ["[{", "}]"]);
+  expect(await collect(streamLesson(b.makeClient, ["k1"], { prompt: "Les index ?", image: "AAA" }))).toBe("[{}]");
+  const p = b.calls[0].params;
+  expect(p.model).toBe("gemini-helium");
+  expect(p.config.responseMimeType).toBe("application/json");
+  expect(p.config.systemInstruction).toMatch(/write_step/);
+  expect(p.contents[0].parts).toEqual([{ inlineData: { data: "AAA", mimeType: "image/jpeg" } }, { text: "Les index ?" }]);
+});
+test("clé épuisée ou modèle saturé : on essaie la clé suivante, puis le modèle de secours", async () => {
+  const b = brain((key, model) => (model === BRAIN_MODELS[1] && key === "k2" ? ["ok"] : new Error("429 RESOURCE_EXHAUSTED")));
+  expect(await collect(streamLesson(b.makeClient, ["k1", "k2"], { prompt: "?" }))).toBe("ok");
+  expect(b.calls.map((c) => `${c.params.model}/${c.key}`)).toEqual([`${BRAIN_MODELS[0]}/k1`, `${BRAIN_MODELS[0]}/k2`, `${BRAIN_MODELS[1]}/k1`, `${BRAIN_MODELS[1]}/k2`]);
+});
+test("tout échoue → la dernière erreur ; aucune clé → message clair", async () => {
+  await expect(collect(streamLesson(brain(() => new Error("503 saturé")).makeClient, ["k1"], { prompt: "?" }))).rejects.toThrow(/503/);
+  await expect(collect(streamLesson(brain(() => []).makeClient, [], { prompt: "?" }))).rejects.toThrow(/clé/i);
+});
+test("un modèle épuisé n'est pas réessayé à chaque question, puis l'est de nouveau après un délai", async () => {
+  const b = brain((_k, model) => (model === BRAIN_MODELS[0] ? new Error("429 quota PerMinute") : ["ok"]));
+  const resting = new Map<string, number>();
+  let now = 0;
+  const ask = () => collect(streamLesson(b.makeClient, ["k1"], { prompt: "?" }, { resting, now: () => now }));
+  await ask(); await ask();
+  expect(b.calls.map((c) => c.params.model)).toEqual([BRAIN_MODELS[0], BRAIN_MODELS[1], BRAIN_MODELS[1]]);
+  now = 61_000; await ask();
+  expect(b.calls[3].params.model).toBe(BRAIN_MODELS[0]);
+});
+test("un modèle muet est abandonné après le délai, pour toutes les clés", async () => {
+  const calls: string[] = [];
+  const makeClient = (key: string): BrainClient => ({ models: { generateContentStream: (p) => {
+    calls.push(`${p.model}/${key}`);
+    return p.model === BRAIN_MODELS[0] ? new Promise(() => {}) : Promise.resolve((async function* () { yield { text: "ok" }; })());
+  } } });
+  expect(await collect(streamLesson(makeClient, ["k1", "k2"], { prompt: "?" }, { firstTextMs: 20 }))).toBe("ok");
+  expect(calls).toEqual([`${BRAIN_MODELS[0]}/k1`, `${BRAIN_MODELS[1]}/k1`]);
+});
+test("une clé sans crédits n'est pas essayée avec les autres modèles", async () => {
+  const b = brain((key, model) => (key === "k1" ? new Error("402 Your prepayment credits are depleted.") : model === BRAIN_MODELS[0] ? new Error("503 saturé") : ["ok"]));
+  expect(await collect(streamLesson(b.makeClient, ["k1", "k2"], { prompt: "?" }))).toBe("ok");
+  expect(b.calls.map((c) => `${c.params.model}/${c.key}`)).toEqual([`${BRAIN_MODELS[0]}/k1`, `${BRAIN_MODELS[0]}/k2`, `${BRAIN_MODELS[1]}/k2`]);
+});

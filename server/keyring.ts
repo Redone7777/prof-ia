@@ -76,6 +76,11 @@ export class KeyRing {
     return e ? { id: e.id, key: e.key } : null;
   }
 
+  /** Toutes les clés utilisables, dans l'ordre. */
+  usable(now: number): string[] {
+    return this.entries.filter((e) => !this.blocked(e, now)).map((e) => e.key);
+  }
+
   markFailed(id: string, failure: KeyFailure, now: number): void {
     const e = this.entries.find((x) => x.id === id);
     if (!e) return;

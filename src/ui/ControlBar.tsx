@@ -12,6 +12,7 @@ const BARS = [10, 18, 28, 16, 34, 22, 12, 26, 30, 14, 20, 8, 24, 18, 12, 6];
 function hint(status: TutorStatus, micOn: boolean): string {
   switch (status) {
     case "explaining": return micOn ? "Le prof parle. Parle pour lui couper la parole." : "Le prof parle. Écris pour l'interrompre.";
+    case "preparing": return "Le prof prépare son explication…";
     case "interrupted": return "Le prof s'arrête et efface ce qu'il allait dessiner.";
     case "listening": return micOn ? "Je t'écoute." : "Active le micro ou écris ta question.";
     case "connecting": return "Connexion au prof…";

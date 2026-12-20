@@ -55,3 +55,7 @@ test("un appel d'outil récité par le prof, même coupé en morceaux, n'appara�
 test("un appel récité dès le premier morceau du message est retiré aussi", () => {
   expect(run({ type: "chunk", role: "prof", text: "Long. *calls write_step* Avec" }, { type: "turnEnd" })).toEqual([{ role: "prof", text: "Long. Avec" }]);
 });
+test("l'espace entre deux temps ne crée pas de message vide", () => {
+  expect(run({ type: "chunk", role: "prof", text: " " })).toEqual([]);
+  expect(run({ type: "chunk", role: "prof", text: "A." }, { type: "chunk", role: "prof", text: " " }, { type: "chunk", role: "prof", text: "B." })).toEqual([{ role: "prof", text: "A. B." }]);
+});

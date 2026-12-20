@@ -8,20 +8,28 @@ import type { BoardCommand, BoardItem } from "../board/types.ts";
 import { LiveSession, type LiveEvent } from "../live/session.ts";
 import { DrawQueue } from "../sync/drawQueue.ts";
 import { toJpegBase64, toThumbnail } from "./image.ts";
-import { CONTINUE_AFTER_INTERRUPT_MS, CONTINUE_AFTER_MS, nextNudge, WRITE_PROMPT } from "./continuation.ts";
+import { fetchLesson } from "./lessonApi.ts";
+import { LessonPlayer } from "./lessonPlayer.ts";
+import { buildLessonPrompt } from "./lessonPrompt.ts";
+import { asksToStop } from "./speech.ts";
 import { SessionSlot } from "./sessionSlot.ts";
 import { checkCommand } from "./toolGate.ts";
 import { initialTranscript, transcriptReducer, type ChatMessage } from "./transcript.ts";
-import { buildResumeContext } from "./resume.ts";
 import { friendlyError, keySwitchFor } from "../live/errors.ts";
 import { reportKeyFailure } from "../keys/api.ts";
 import type { KeyFailure } from "../../shared/keys.ts";
+import type { DrawCall } from "../../shared/lesson.ts";
 
 export type { ChatMessage } from "./transcript.ts";
 
-export type TutorStatus = "idle" | "connecting" | "listening" | "explaining" | "interrupted" | "error";
+export type TutorStatus = "idle" | "connecting" | "listening" | "preparing" | "explaining" | "interrupted" | "error";
 
 const INTERRUPTED_MS = 1500;
+/** Question posée à la voix : fin supposée après ce silence, selon que la voix a déjà accusé réception ou non. */
+const HEARD_ANSWERED_MS = 350;
+const HEARD_SILENT_MS = 1500;
+const LESSON_TICK_MS = 150;
+const BRAIN_DOWN = "Désolé, je n'arrive pas à réfléchir pour l'instant. Réessaie dans une minute.";
 const MIC_ERROR = "Micro indisponible : tu peux écrire ta question.";
 const IMAGE_ERROR = "Impossible de lire cette image. Essaie une photo en JPEG ou PNG.";
 
@@ -39,7 +47,7 @@ function commandId(cmd: BoardCommand): string {
   return cmd.type === "highlight" ? `${cmd.targetId} (marquage)` : cmd.type === "new_section" ? "nouvelle partie" : cmd.id;
 }
 
-/** Relie Gemini Live, l'audio, la file de synchro et le tableau. */
+/** Relie la voix (Gemini Live), le cerveau (leçon préparée côté serveur), l'audio et le tableau. */
 export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: number } = {}) {
   const [status, setStatus] = useState<TutorStatus>("idle");
   const [transcript, dispatch] = useReducer(transcriptReducer, initialTranscript);
@@ -56,27 +64,31 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
   const r = useRef({
     slot: new SessionSlot<LiveSession>(),
     opening: null as Promise<LiveSession | null> | null,
+    /** Bascule vers une autre clé en cours. */
+    switching: null as Promise<void> | null,
     mic: null as MicSwitch<Capture> | null,
     player: null as AudioPlayer | null,
     queue: null as DrawQueue<BoardCommand> | null,
     pendingIds: [] as string[],
     questionAt: 0,
     awaitingAudio: false,
-    /** Dernière question écrite, renvoyée si la session tombe avant d'y répondre (changement de clé). */
-    lastQuestion: "",
+    lesson: null as LessonPlayer | null,
+    /** Demande en cours au cerveau. */
+    thinking: null as AbortController | null,
+    /** Dernière image de la séance : le cerveau la revoit à chaque question. */
     lastImage: "",
+    /** Question en train d'être entendue, et la dernière envoyée au cerveau (si la transcription continue). */
+    heard: "",
+    heardAt: 0,
+    heardAnswered: false,
+    launchedVoice: "",
+    /** Question écrite dont la voix n'a pas encore accusé réception (session en cours d'ouverture). */
+    toAck: "",
+    lastQuestion: "",
+    /** Dernière phrase de la leçon envoyée à la voix : redite après un bruit, elle ne s'affiche pas deux fois. */
+    lastSaid: "",
     /** Changements de clé automatiques d'affilée, remis à zéro dès que le prof répond. */
     keySwitches: 0,
-    /** Texte dit par le prof pendant son dernier tour, pour savoir s'il a fini (question finale). */
-    turnText: "",
-    turnDone: false,
-    /** Vrais appels d'outils pendant ce tour, et tour coupé par l'élève (ou un bruit). */
-    turnCalls: 0,
-    turnInterrupted: false,
-    /** Relances automatiques depuis la dernière question de l'élève. */
-    autoContinues: 0,
-    /** Change à chaque signe de vie (voix du prof, élève, interruption) : annule une relance prévue. */
-    activity: 0,
     interruptedUntil: 0,
     connected: false,
     statusShown: "idle" as TutorStatus,
@@ -88,55 +100,72 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     return engine.onChange(setBoardItems);
   }, [engine]);
 
-  const boardSummary = useCallback(() => {
-    const items = engineRef.current?.items() ?? [];
-    return {
-      tableau: items.map((i) => `${i.id} : ${i.summary}`),
-      en_attente: [...r.current.pendingIds],
-    };
+  /** Valide puis programme les dessins d'un temps de la leçon ; ceux qui casseraient le tableau sont ignorés. */
+  const drawBeat = useCallback((calls: DrawCall[]) => {
+    const s = r.current;
+    for (const c of calls) {
+      const parsed = parseToolCall(c.tool, c.args);
+      const known = new Set([...(engineRef.current?.items() ?? []).map((i) => i.id), ...s.pendingIds]);
+      const refused = parsed.ok ? checkCommand(parsed.command, known) : parsed.error;
+      if (!parsed.ok || refused) {
+        console.warn("[dessin refusé]", refused);
+        trace(s.player, "refused", `${c.tool} : ${refused}`);
+        continue;
+      }
+      s.pendingIds.push(commandId(parsed.command));
+      s.queue?.push(parsed.command);
+    }
   }, []);
 
-  /**
-   * Le prof a fini son tour : s'il s'est arrêté sans poser de question, son explication n'est pas
-   * finie. On attend la fin de sa voix puis un court silence, et on le relance (message invisible).
-   * Même chose s'il a récité ses outils sans les appeler. Jamais si l'élève lui a dit d'arrêter.
-   */
-  const scheduleContinue = useCallback(() => {
+  /** Envoie la question au cerveau et joue sa réponse ; remplace la leçon en cours. */
+  const launch = useCallback(async (question: string) => {
     const s = r.current;
-    const seen = s.activity;
-    const check = () => {
-      if (s.activity !== seen || !s.slot.current) return;
-      if (s.player?.isPlaying()) {
-        window.setTimeout(check, 250);
-        return;
-      }
-      window.setTimeout(() => {
-        const session = s.slot.current;
-        if (s.activity !== seen || !session || s.player?.isPlaying()) return;
-        const studentText = messagesRef.current.filter((m) => m.role === "user").at(-1)?.text ?? "";
-        const nudge = nextNudge({ turnText: s.turnText, realCalls: s.turnCalls, autoCount: s.autoContinues, studentText });
-        if (!nudge) return;
-        s.autoContinues++;
-        trace(s.player, nudge === WRITE_PROMPT ? "autoWrite" : "autoContinue", String(s.autoContinues));
-        session.sendText(nudge);
-      }, s.turnInterrupted ? CONTINUE_AFTER_INTERRUPT_MS : CONTINUE_AFTER_MS);
-    };
-    window.setTimeout(check, 250);
+    const lesson = s.lesson;
+    if (!lesson) return;
+    const remaining = lesson.remaining();
+    s.thinking?.abort();
+    if (asksToStop(question)) {
+      lesson.cancel();
+      return;
+    }
+    const thinking = new AbortController();
+    s.thinking = thinking;
+    lesson.start();
+    s.lastSaid = "";
+    trace(s.player, "think", question);
+    const prompt = buildLessonPrompt({
+      question,
+      messages: messagesRef.current,
+      board: (engineRef.current?.items() ?? []).map((i) => `${i.id} : ${i.summary}`),
+      remaining,
+      hasImage: s.lastImage !== "",
+    });
+    try {
+      const count = await fetchLesson({ prompt, ...(s.lastImage ? { image: s.lastImage } : {}) }, thinking.signal, (beat) => {
+        if (s.thinking !== thinking) return;
+        trace(s.player, "beat", beat.say);
+        lesson.add(beat);
+      });
+      if (s.thinking !== thinking) return;
+      if (count === 0) throw new Error("le prof n'a rien préparé, repose ta question");
+    } catch (err) {
+      if (thinking.signal.aborted || s.thinking !== thinking) return;
+      const reason = err instanceof Error ? err.message : String(err);
+      console.warn("[leçon]", reason);
+      trace(s.player, "lessonError", reason);
+      setError(friendlyError(reason));
+      if (lesson.preparing) lesson.add({ say: BRAIN_DOWN, draw: [] });
+    }
+    lesson.finish();
   }, []);
 
   const handleEvent = useCallback((e: LiveEvent) => {
     const s = r.current;
-    if (s.turnDone && (e.type === "audio" || e.type === "toolCall")) {
-      // Le prof commence un nouveau tour.
-      s.turnText = "";
-      s.turnCalls = 0;
-      s.turnInterrupted = false;
-      s.turnDone = false;
-    }
-    trace(s.player, e.type, e.type === "toolCall" ? e.calls.map((c) => c.name + ":" + String((c.args as { id?: string; target_id?: string })?.id ?? (c.args as { target_id?: string })?.target_id ?? "")).join(",") : e.type === "audio" ? String(e.data.length) : "text" in e ? e.text : e.type === "closed" ? e.reason : e.type === "error" ? e.message : "");
+    trace(s.player, e.type, e.type === "audio" ? String(e.data.length) : "text" in e ? e.text : e.type === "closed" ? e.reason : e.type === "error" ? e.message : "");
     switch (e.type) {
       case "audio":
-        s.activity++;
+        s.lesson?.voice();
+        s.heardAnswered = true;
         if (s.awaitingAudio) {
           setLatencyMs(Math.round(performance.now() - s.questionAt));
           s.awaitingAudio = false;
@@ -144,101 +173,117 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
         s.keySwitches = 0;
         s.player?.enqueue(e.data);
         break;
-      case "toolCall": {
-        s.activity++;
-        s.turnCalls += e.calls.length;
-        const responses = e.calls.map((c) => {
-          const parsed = parseToolCall(c.name, c.args);
-          if (!parsed.ok) {
-            console.warn("[outil refusé]", parsed.error);
-            return { id: c.id, name: c.name, response: { error: parsed.error } };
-          }
-          const known = new Set([...(engineRef.current?.items() ?? []).map((i) => i.id), ...s.pendingIds]);
-          const refused = checkCommand(parsed.command, known);
-          if (refused) {
-            console.warn("[outil refusé]", refused);
-            trace(s.player, "refused", `${c.name} : ${refused}`);
-            return { id: c.id, name: c.name, response: { error: refused } };
-          }
-          s.pendingIds.push(commandId(parsed.command));
-          s.queue?.push(parsed.command);
-          return { id: c.id, name: c.name, response: { result: "programmé", ...boardSummary() } };
-        });
-        s.slot.current?.respondToTools(responses);
-        break;
-      }
       case "interrupted":
         s.player?.flush();
         s.queue?.clear();
         s.pendingIds = [];
         engineRef.current?.cancelPending();
         s.interruptedUntil = performance.now() + INTERRUPTED_MS;
-        s.turnInterrupted = true;
-        s.activity++;
+        s.lesson?.interrupted();
         dispatch({ type: "interrupted" });
         break;
       case "inputTranscript":
         dispatch({ type: "chunk", role: "user", text: e.text });
-        s.activity++;
-        s.autoContinues = 0;
+        // Transcription en retard : la suite complète la question déjà partie, tant que rien n'a été répondu.
+        if (!s.heard && s.launchedVoice && s.lesson?.preparing) s.heard = s.launchedVoice;
+        if (!s.heard) s.heardAnswered = false;
+        s.heard += e.text;
+        s.heardAt = performance.now();
+        s.lesson?.hold();
         s.questionAt = performance.now();
         s.awaitingAudio = true;
         break;
       case "outputTranscript":
-        dispatch({ type: "chunk", role: "prof", text: e.text });
-        s.turnText += e.text;
+        // Phrase de la leçon : son texte exact est déjà affiché (la transcription perd parfois des mots).
+        if (!s.lesson?.saying) dispatch({ type: "chunk", role: "prof", text: e.text });
         break;
       case "turnComplete":
-        dispatch({ type: "turnEnd" });
-        s.turnDone = true;
-        scheduleContinue();
+        // Les phrases d'une même leçon forment un seul message.
+        if (!s.lesson?.turnComplete()) dispatch({ type: "turnEnd" });
         break;
       case "closed":
       case "error":
-        s.mic?.stop();
-        setMicOn(false);
         s.slot.drop(); // ferme aussi la socket (goAway) ; ses événements suivants sont ignorés
         s.connected = false;
         s.player?.flush();
         s.queue?.clear();
         s.pendingIds = [];
         engineRef.current?.cancelPending();
+        s.lesson?.rewind();
         const reason = e.type === "closed" ? e.reason : e.message;
         const failure = keySwitchFor(reason, e.keyId, s.keySwitches);
         if (failure && e.keyId) {
           // Clé épuisée ou refusée : on la signale, et on repart tout seul avec la clé suivante.
           s.keySwitches++;
+          if (s.awaitingAudio && !s.launchedVoice && !s.heard) s.toAck = s.lastQuestion; // question envoyée à la session morte
           setError(null);
           setStatus("connecting");
           s.statusShown = "connecting";
-          void switchKey(e.keyId, failure, reason);
+          const switching = switchKey(e.keyId, failure, reason).finally(() => {
+            if (s.switching === switching) s.switching = null;
+          });
+          s.switching = switching;
           break;
         }
+        s.mic?.stop();
+        setMicOn(false);
+        s.thinking?.abort();
+        s.lesson?.cancel();
         setError(friendlyError(reason));
         setStatus("error");
         s.statusShown = "error";
         break;
     }
-  }, [boardSummary, scheduleContinue]);
+  }, []);
 
-  /** Change de clé puis rouvre la session ; renvoie la question restée sans réponse. */
+  /** Change de clé puis rouvre la session ; la leçon en cours reprend toute seule là où elle en était. */
   const switchKey = useCallback(async (keyId: string, failure: KeyFailure, reason: string) => {
     const s = r.current;
     const next = await reportKeyFailure(keyId, failure).catch(() => false);
     if (!next) {
+      s.mic?.stop();
+      setMicOn(false);
+      s.thinking?.abort();
+      s.lesson?.cancel();
+      s.toAck = "";
       setError(friendlyError(reason));
       setStatus("error");
       s.statusShown = "error";
       return;
     }
     console.info(`[clés] clé ${keyId} écartée (${failure}), passage à la suivante`);
-    const session = await ensureRef.current();
-    if (session && s.awaitingAudio && s.lastQuestion) {
-      s.questionAt = performance.now();
-      if (s.lastImage) session.sendImage(s.lastImage);
-      session.sendText(s.lastQuestion);
-    }
+    if (s.opening) await s.opening; // l'ouverture qui vient d'échouer n'est pas forcément terminée
+    await ensureRef.current();
   }, []);
+
+  /** Lecteur audio, file de dessins et lecteur de leçon, créés au premier usage. */
+  const ensurePlayer = useCallback(() => {
+    const s = r.current;
+    if (!s.player) {
+      s.player = new AudioPlayer();
+      s.queue = new DrawQueue<BoardCommand>(s.player, (cmd) => {
+        s.pendingIds.shift();
+        trace(s.player, "draw", cmd.type + ":" + ("id" in cmd ? cmd.id : ""));
+        void engineRef.current?.apply(cmd).then((res) => {
+          if (!res.ok) {
+            console.warn("[tableau]", res.error);
+            trace(s.player, "drawError", res.error);
+          }
+        });
+      }, (opts.syncOffsetMs ?? 0) / 1000);
+    }
+    s.lesson ??= new LessonPlayer({
+      speak: (text) => {
+        s.slot.current?.sendText(`DIS : ${text}`);
+        if (text !== s.lastSaid) dispatch({ type: "chunk", role: "prof", text: ` ${text}` });
+        s.lastSaid = text;
+      },
+      draw: drawBeat,
+      now: () => performance.now(),
+      voicePlaying: () => r.current.player?.isPlaying() ?? false,
+    });
+    return s.player;
+  }, [drawBeat, opts.syncOffsetMs]);
 
   const ensureSession = useCallback(async (): Promise<LiveSession | null> => {
     const s = r.current;
@@ -248,34 +293,24 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
       setStatus("connecting");
       s.statusShown = "connecting";
       setError(null);
+      let gen = -1;
       try {
-        if (!s.player) {
-          s.player = new AudioPlayer();
-          s.queue = new DrawQueue<BoardCommand>(s.player, (cmd) => {
-            s.pendingIds.shift();
-            trace(s.player, "draw", cmd.type + ":" + ("id" in cmd ? cmd.id : ""));
-            void engineRef.current?.apply(cmd).then((res) => {
-              if (!res.ok) {
-                console.warn("[tableau]", res.error);
-                trace(s.player, "drawError", res.error);
-              }
-            });
-          }, (opts.syncOffsetMs ?? 0) / 1000);
-        }
-        await s.player.resume();
-        const gen = s.slot.begin();
+        await ensurePlayer().resume();
+        gen = s.slot.begin();
         const session = await LiveSession.open((e) => {
           if (s.slot.isCurrent(gen)) handleEvent(e);
         });
         if (!s.slot.attach(gen, session)) return null;
-        // Nouvelle session après une coupure : Gemini ne se souvient de rien, on lui redonne la séance.
-        const resume = buildResumeContext(messagesRef.current, boardSummary().tableau);
-        if (resume) session.sendContext(resume);
         s.connected = true;
         setStatus("listening");
         s.statusShown = "listening";
         return session;
       } catch (err) {
+        // Session refusée pendant l'ouverture : l'événement « closed » l'a déjà traitée (bascule de clé ou erreur affichée).
+        if (gen !== -1 && !s.slot.isCurrent(gen)) return null;
+        s.thinking?.abort();
+        s.lesson?.cancel();
+        s.toAck = "";
         setError(friendlyError(err instanceof Error ? err.message : String(err)));
         setStatus("error");
         s.statusShown = "error";
@@ -285,7 +320,7 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
       }
     })();
     return s.opening;
-  }, [handleEvent, boardSummary, opts.syncOffsetMs]);
+  }, [handleEvent, ensurePlayer]);
 
   // Boucle d'affichage : exécute les dessins arrivés à échéance et met à jour l'état.
   useEffect(() => {
@@ -297,7 +332,7 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
       if (s.connected) {
         const next: TutorStatus = performance.now() < s.interruptedUntil
           ? "interrupted"
-          : s.player?.isPlaying() ? "explaining" : "listening";
+          : s.player?.isPlaying() ? "explaining" : s.lesson?.preparing ? "preparing" : s.lesson?.active ? "explaining" : "listening";
         if (next !== s.statusShown) {
           s.statusShown = next;
           setStatus(next);
@@ -309,18 +344,44 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     return () => cancelAnimationFrame(frame);
   }, []);
 
+  // La leçon avance ici et non à chaque image : un onglet en arrière-plan ne doit pas couper le prof.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const s = r.current;
+      if (!s.slot.current) return;
+      if (s.toAck) {
+        s.slot.current.sendText(`ÉLÈVE : ${s.toAck}`);
+        s.toAck = "";
+        s.lesson?.voice(); // la leçon attend la fin de l'accusé de réception
+      }
+      if (s.heard && performance.now() - s.heardAt > (s.heardAnswered ? HEARD_ANSWERED_MS : HEARD_SILENT_MS)) {
+        s.launchedVoice = s.heard;
+        s.heard = "";
+        void launch(s.launchedVoice.trim());
+      }
+      s.lesson?.tick();
+    }, LESSON_TICK_MS);
+    return () => window.clearInterval(timer);
+  }, [launch]);
+
   const ensureRef = useRef(ensureSession);
   ensureRef.current = ensureSession;
 
   useEffect(() => () => {
     r.current.mic?.stop();
+    r.current.thinking?.abort();
     r.current.slot.drop();
   }, []);
 
   const toggleMic = useCallback(async () => {
     const s = r.current;
     s.mic ??= new MicSwitch<Capture>(async () => {
-      if (!(await ensureRef.current())) throw new NoSession();
+      let session = await ensureRef.current();
+      while (!session && s.switching) {
+        await s.switching;
+        session = s.slot.current;
+      }
+      if (!session) throw new NoSession();
       return startCapture((b64) => s.slot.current?.sendAudio(b64));
     });
     try {
@@ -335,23 +396,30 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     }
   }, []);
 
+  /** Question écrite : la voix accuse réception pendant que le cerveau prépare la réponse. */
+  const submit = useCallback((text: string, question: string, image?: string) => {
+    const s = r.current;
+    ensurePlayer();
+    dispatch({ type: "sent", text, ...(image ? { image } : {}), whileSpeaking: !!s.player?.isPlaying() });
+    s.questionAt = performance.now();
+    s.awaitingAudio = true;
+    s.heard = "";
+    s.launchedVoice = "";
+    setError(null);
+    trace(s.player, "question", question);
+    s.toAck = question;
+    s.lastQuestion = question;
+    void launch(question);
+    void ensureSession();
+  }, [launch, ensurePlayer, ensureSession]);
+
   const sendText = useCallback(async (text: string) => {
     const t = text.trim();
     if (!t) return;
-    const session = await ensureSession();
-    if (!session) return;
-    dispatch({ type: "sent", text: t, whileSpeaking: !!r.current.player?.isPlaying() });
-    r.current.questionAt = performance.now();
-    r.current.awaitingAudio = true;
-    r.current.lastQuestion = t;
-    r.current.lastImage = "";
-    r.current.autoContinues = 0;
-    r.current.activity++;
-    trace(r.current.player, "question", t);
-    session.sendText(t);
-  }, [ensureSession]);
+    submit(t, t);
+  }, [submit]);
 
-  /** Envoie une image (énoncé, schéma…) avec la question écrite à côté, en un seul message. */
+  /** Envoie une image (énoncé, schéma…) au cerveau avec la question écrite à côté. */
   const sendImage = useCallback(async (file: File, text = "") => {
     let jpeg: string, thumb: string;
     try {
@@ -361,21 +429,10 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
       setError(IMAGE_ERROR);
       return;
     }
-    const session = await ensureSession();
-    if (!session) return;
     const t = text.trim();
-    const question = t || "Voici une image : regarde-la et explique-moi.";
-    dispatch({ type: "sent", text: t, image: thumb, whileSpeaking: !!r.current.player?.isPlaying() });
-    r.current.questionAt = performance.now();
-    r.current.awaitingAudio = true;
-    r.current.lastQuestion = question;
     r.current.lastImage = jpeg;
-    r.current.autoContinues = 0;
-    r.current.activity++;
-    trace(r.current.player, "question", "[image] " + question);
-    session.sendImage(jpeg);
-    session.sendText(question);
-  }, [ensureSession]);
+    submit(t, t || "Voici une image : regarde-la et explique-moi.", thumb);
+  }, [submit]);
 
   const reconnect = useCallback(async () => {
     r.current.slot.drop();
@@ -385,7 +442,7 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
 
   /**
    * Changement de séance : coupe la session Gemini en cours (la prochaine question en ouvrira
-   * une nouvelle, qui recevra la conversation et le tableau de la séance) et affiche ses messages.
+   * une nouvelle ; le cerveau reçoit la conversation et le tableau de la séance) et affiche ses messages.
    */
   const switchSeance = useCallback((messages: ChatMessage[]) => {
     const s = r.current;
@@ -397,9 +454,12 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     s.queue?.clear();
     s.pendingIds = [];
     s.awaitingAudio = false;
-    s.activity++;
-    s.turnText = "";
-    s.turnCalls = 0;
+    s.thinking?.abort();
+    s.lesson?.cancel();
+    s.lastImage = "";
+    s.toAck = "";
+    s.heard = "";
+    s.launchedVoice = "";
     setError(null);
     setLatencyMs(null);
     setStatus("idle");

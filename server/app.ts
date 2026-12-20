@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { streamLesson, type BrainClient } from "./lesson.ts";
 import { createToken, type TokenClient } from "./token.ts";
 import { isLocalRequest } from "./guard.ts";
 import type { KeyRing } from "./keyring.ts";
@@ -9,13 +10,15 @@ import { SEANCE_ID, type Seance } from "../shared/seance.ts";
 export interface AppDeps {
   ring: KeyRing;
   seances: ReturnType<typeof seanceStore>;
-  makeClient: (apiKey: string) => TokenClient;
+  makeClient: (apiKey: string) => TokenClient & BrainClient;
 }
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 export function createApp({ ring, seances, makeClient }: AppDeps) {
   const app = new Hono();
+  /** Modèles et clés du cerveau à laisser reposer (quota atteint, muets…). */
+  const resting = new Map<string, number>();
 
   // Seule l'appli locale peut parler à ce serveur (pas les autres sites ouverts dans le navigateur).
   app.use("/api/*", async (c, next) => {
@@ -47,6 +50,39 @@ export function createApp({ ring, seances, makeClient }: AppDeps) {
         ring.markFailed(picked.id, failure, Date.now());
       }
     }
+  });
+
+  // Leçon préparée par le cerveau, transmise au fil de l'eau (JSON brut, découpé par le navigateur).
+  app.post("/api/lesson", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as { prompt?: unknown; image?: unknown } | null;
+    if (typeof body?.prompt !== "string" || !body.prompt.trim()) return c.json({ error: "question vide" }, 400);
+    const image = typeof body.image === "string" && body.image ? body.image : undefined;
+    const lesson = streamLesson(makeClient, ring.usable(Date.now()), { prompt: body.prompt, image }, { resting, signal: c.req.raw.signal });
+    let first: IteratorResult<string, void>;
+    try {
+      first = await lesson.next();
+    } catch (err) {
+      return c.json({ error: message(err) }, 503);
+    }
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream<Uint8Array>({
+      start(ctrl) {
+        if (!first.done) ctrl.enqueue(encoder.encode(first.value));
+      },
+      async pull(ctrl) {
+        try {
+          const r = await lesson.next();
+          if (r.done) ctrl.close();
+          else ctrl.enqueue(encoder.encode(r.value));
+        } catch (err) {
+          ctrl.error(err);
+        }
+      },
+      async cancel() {
+        await lesson.return();
+      },
+    });
+    return new Response(stream, { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
   });
 
   app.get("/api/keys", (c) => c.json(ring.list(Date.now())));

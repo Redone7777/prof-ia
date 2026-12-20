@@ -3,8 +3,11 @@ import { texToSvg } from "../board/math.ts";
 import { splitTex } from "../board/render.ts";
 import type { BoardCommand } from "../board/types.ts";
 
-/** Longueurs maximales au tableau : au-delà, ce n'est plus « l'essentiel visuel ». */
-export const LIMITS = { step: 120, note: 120, title: 70, keyword: 50, codeLines: 20, diagramLabel: 40, judgment: 90, rule: 12 } as const;
+/**
+ * Longueurs maximales au tableau. Plus larges que ce que demande le prompt du cerveau :
+ * un dessin refusé est perdu, alors qu'un texte un peu long passe simplement à la ligne.
+ */
+export const LIMITS = { step: 160, note: 160, title: 90, keyword: 80, codeLines: 24, diagramLabel: 60, judgment: 90, rule: 12 } as const;
 
 function texError(latex: string): string | null {
   try {
@@ -64,8 +67,8 @@ function diagramLabelError(where: string, label: string): string | null {
 const STYLE_NAME = { title: "titre", keyword: "mot-clé", note: "note" } as const;
 
 /**
- * Vérificateur du rendu, dès réception de l'appel d'outil : renvoie au modèle une erreur
- * précise (qu'il corrige) au lieu d'afficher un tableau cassé. `known` = ids déjà au tableau ou programmés.
+ * Vérificateur du rendu, dès réception de l'appel d'outil : renvoie une erreur
+ * précise (journalisée) au lieu d'afficher un tableau cassé. `known` = ids déjà au tableau ou programmés.
  */
 export function checkCommand(cmd: BoardCommand, known: Set<string>): string | null {
   switch (cmd.type) {

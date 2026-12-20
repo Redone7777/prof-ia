@@ -1,9 +1,8 @@
-import { FunctionResponseScheduling, GoogleGenAI, type LiveServerMessage, type Session } from "@google/genai";
+import { GoogleGenAI, type LiveServerMessage, type Session } from "@google/genai";
 import { buildLiveConfig } from "../../shared/liveConfig.ts";
 
 export type LiveEvent =
   | { type: "audio"; data: string }
-  | { type: "toolCall"; calls: { id: string; name: string; args: unknown }[] }
   | { type: "interrupted" }
   | { type: "inputTranscript"; text: string }
   | { type: "outputTranscript"; text: string }
@@ -23,12 +22,6 @@ export function mapServerMessage(msg: LiveServerMessage): LiveEvent[] {
     if (sc.inputTranscription?.text) events.push({ type: "inputTranscript", text: sc.inputTranscription.text });
     if (sc.outputTranscription?.text) events.push({ type: "outputTranscript", text: sc.outputTranscription.text });
     if (sc.turnComplete) events.push({ type: "turnComplete" });
-  }
-  if (msg.toolCall?.functionCalls?.length) {
-    events.push({
-      type: "toolCall",
-      calls: msg.toolCall.functionCalls.map((fc) => ({ id: fc.id ?? "", name: fc.name ?? "", args: fc.args })),
-    });
   }
   if (msg.goAway) events.push({ type: "closed", reason: "Session bientôt terminée par le serveur" });
   return events;
@@ -71,21 +64,6 @@ export class LiveSession {
 
   sendText(text: string): void {
     this.session.sendRealtimeInput({ text });
-  }
-
-  /** Contexte sans demande de réponse (reprise de séance). */
-  sendContext(text: string): void {
-    this.session.sendClientContent({ turns: [{ role: "user", parts: [{ text }] }], turnComplete: false });
-  }
-
-  sendImage(jpegB64: string): void {
-    this.session.sendRealtimeInput({ video: { data: jpegB64, mimeType: "image/jpeg" } });
-  }
-
-  respondToTools(responses: { id: string; name: string; response: Record<string, unknown> }[]): void {
-    this.session.sendToolResponse({
-      functionResponses: responses.map((r) => ({ ...r, scheduling: FunctionResponseScheduling.WHEN_IDLE })),
-    });
   }
 
   close(): void {

@@ -3,7 +3,9 @@ import { serve } from "@hono/node-server";
 import { GoogleGenAI } from "@google/genai";
 import { createApp } from "./app.ts";
 import { KeyRing } from "./keyring.ts";
+import type { BrainClient } from "./lesson.ts";
 import { seanceStore } from "./seances.ts";
+import type { TokenClient } from "./token.ts";
 
 const PORT = 8787;
 const data = (path: string) => fileURLToPath(new URL(`../data/${path}`, import.meta.url));
@@ -17,7 +19,7 @@ await ring.load();
 const app = createApp({
   ring,
   seances: seanceStore(data("seances/")),
-  makeClient: (apiKey) => new GoogleGenAI({ apiKey, httpOptions: { apiVersion: "v1beta" } }),
+  makeClient: (apiKey) => new GoogleGenAI({ apiKey, httpOptions: { apiVersion: "v1beta" } }) as unknown as TokenClient & BrainClient,
 });
 
 // Uniquement en local : sinon n'importe quelle machine du réseau pourrait obtenir des jetons sur tes clés.

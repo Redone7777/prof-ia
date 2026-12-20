@@ -8,10 +8,6 @@ test("mapServerMessage : audio + transcription dans le même message", () => {
 test("mapServerMessage : interruption", () => {
   expect(mapServerMessage({ serverContent: { interrupted: true } } as any)).toEqual([{ type: "interrupted" }]);
 });
-test("mapServerMessage : appels d'outils", () => {
-  expect(mapServerMessage({ toolCall: { functionCalls: [{ id: "1", name: "write_step", args: { id: "s" } }] } } as any))
-    .toEqual([{ type: "toolCall", calls: [{ id: "1", name: "write_step", args: { id: "s" } }] }]);
-});
 test("mapServerMessage : transcription de l'élève et fin de tour", () => {
   expect(mapServerMessage({ serverContent: { inputTranscription: { text: "Salut" }, turnComplete: true } } as any))
     .toEqual([{ type: "inputTranscript", text: "Salut" }, { type: "turnComplete" }]);

@@ -5,6 +5,7 @@ const STATUS: Record<TutorStatus, { label: string; tone: string }> = {
   idle: { label: "Prêt", tone: "neutral" },
   connecting: { label: "Connexion…", tone: "neutral" },
   listening: { label: "Je t'écoute", tone: "blue" },
+  preparing: { label: "Le prof réfléchit…", tone: "blue" },
   explaining: { label: "Le prof explique", tone: "green" },
   interrupted: { label: "Interrompu", tone: "orange" },
   error: { label: "Déconnecté", tone: "red" },

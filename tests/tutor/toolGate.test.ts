@@ -35,22 +35,22 @@ test("vérificateur : un titre ou une note convertibles à la main passent", () 
   expect(checkCommand({ type: "write_text", id: "t", text: "LTL : \\Box p", style: "keyword" }, new Set())).toBeNull();
 });
 test("vérificateur : une étape trop longue est refusée", () => {
-  expect(checkCommand({ type: "write_step", id: "s", number: 1, text: "a".repeat(121) }, new Set())).toMatch(/trop long.*121.*120/);
-  expect(checkCommand({ type: "write_step", id: "s", number: 1, text: "a".repeat(120) }, new Set())).toBeNull();
+  expect(checkCommand({ type: "write_step", id: "s", number: 1, text: "a".repeat(161) }, new Set())).toMatch(/trop long.*161.*160/);
+  expect(checkCommand({ type: "write_step", id: "s", number: 1, text: "a".repeat(160) }, new Set())).toBeNull();
 });
 test("vérificateur : titre, mot-clé et note trop longs sont refusés", () => {
-  expect(checkCommand({ type: "write_text", id: "t", text: "a".repeat(71), style: "title" }, new Set())).toMatch(/trop long/);
-  expect(checkCommand({ type: "write_text", id: "t", text: "a".repeat(51), style: "keyword" }, new Set())).toMatch(/trop long/);
-  expect(checkCommand({ type: "highlight", targetId: "s", kind: "circle", note: "a".repeat(121) }, new Set(["s"]))).toMatch(/trop long/);
+  expect(checkCommand({ type: "write_text", id: "t", text: "a".repeat(91), style: "title" }, new Set())).toMatch(/trop long/);
+  expect(checkCommand({ type: "write_text", id: "t", text: "a".repeat(81), style: "keyword" }, new Set())).toMatch(/trop long/);
+  expect(checkCommand({ type: "highlight", targetId: "s", kind: "circle", note: "a".repeat(161) }, new Set(["s"]))).toMatch(/trop long/);
 });
-test("vérificateur : un code de plus de 20 lignes est refusé", () => {
-  expect(checkCommand({ type: "write_code", id: "c", code: "x\n".repeat(21).trim(), language: "python" }, new Set())).toMatch(/trop long/);
-  expect(checkCommand({ type: "write_code", id: "c", code: "x\n".repeat(20).trim(), language: "python" }, new Set())).toBeNull();
+test("vérificateur : un code de plus de 24 lignes est refusé", () => {
+  expect(checkCommand({ type: "write_code", id: "c", code: "x\n".repeat(25).trim(), language: "python" }, new Set())).toMatch(/trop long/);
+  expect(checkCommand({ type: "write_code", id: "c", code: "x\n".repeat(24).trim(), language: "python" }, new Set())).toBeNull();
 });
 test("schéma : étiquette trop longue ou TeX resté brut → refus expliqué", () => {
   const d = (label: string) => checkCommand({ type: "draw_diagram", id: "g", direction: "LR", nodes: [{ id: "a", label, shape: "box" }], edges: [] }, new Set());
   expect(d("Place P1")).toBeNull();
-  expect(d("x".repeat(41))).toMatch(/trop longue/);
+  expect(d("x".repeat(61))).toMatch(/trop longue/);
   expect(d("$\\frac{a}{b}$")).toMatch(/TeX/);
 });
 test("arbre de dérivation : TeX invalide ou nom de règle trop long → refus qui nomme le jugement", () => {
@@ -62,7 +62,7 @@ test("arbre de dérivation : TeX invalide ou nom de règle trop long → refus q
 test("arbre syntaxique : étiquette trop longue ou TeX brut → refus", () => {
   const t = (label: string) => checkCommand({ type: "draw_tree", id: "t", nodes: [{ id: "a", label, children: [] }] }, new Set());
   expect(t("let")).toBeNull();
-  expect(t("x".repeat(41))).toMatch(/trop longue/);
+  expect(t("x".repeat(61))).toMatch(/trop longue/);
   expect(t("$\\frac{a}{b}$")).toMatch(/TeX/);
 });
 test("du code dans une formule est refusé et renvoyé vers write_code", () => {
@@ -73,4 +73,7 @@ test("du code dans une formule est refusé et renvoyé vers write_code", () => {
 test("les vraies formules passent toujours", () => {
   for (const latex of ["x = \\frac{4 \\pm 2}{2}", "v_{max} = 3", "\\text{prix total} = 3x", "\\mathrm{aire du disque} = \\pi r^2", "\\sin x + \\cos y", "\\begin{array}{ccc} a & b & c \\end{array}", "ab + cd = abc", "\\Gamma \\vdash \\operatorname{let} x", "\\log_{10} x"])
     expect(checkCommand({ type: "write_formula", id: "f", latex }, known)).toBeNull();
+});
+test("une définition un peu longue passe (vu en vrai : refusée à 51 caractères, donc perdue)", () => {
+  expect(checkCommand({ type: "write_text", id: "def", text: "Index : structure triée à part → adresse des lignes", style: "keyword" }, new Set())).toBeNull();
 });
