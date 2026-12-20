@@ -1,0 +1,18 @@
+import type { KeyFailure, KeyInfo } from "../../shared/keys.ts";
+
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, { ...init, headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) } });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error((body as { error?: string }).error ?? `HTTP ${res.status}`);
+  return body as T;
+}
+
+export const listKeys = () => call<KeyInfo[]>("/api/keys");
+export const addKey = (key: string) => call<KeyInfo[]>("/api/keys", { method: "POST", body: JSON.stringify({ key }) });
+export const removeKey = (id: string) => call<KeyInfo[]>(`/api/keys/${encodeURIComponent(id)}`, { method: "DELETE" });
+
+/** Signale une clé épuisée ou refusée ; renvoie s'il reste une autre clé utilisable. */
+export async function reportKeyFailure(id: string, failure: KeyFailure): Promise<boolean> {
+  const r = await call<{ next: boolean }>(`/api/keys/${encodeURIComponent(id)}/failed`, { method: "POST", body: JSON.stringify({ failure }) });
+  return r.next;
+}

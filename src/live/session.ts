@@ -8,8 +8,8 @@ export type LiveEvent =
   | { type: "inputTranscript"; text: string }
   | { type: "outputTranscript"; text: string }
   | { type: "turnComplete" }
-  | { type: "closed"; reason: string }
-  | { type: "error"; message: string };
+  | { type: "closed"; reason: string; keyId?: string }
+  | { type: "error"; message: string; keyId?: string };
 
 /** Traduit un message du serveur Gemini Live en événements simples, dans l'ordre. */
 export function mapServerMessage(msg: LiveServerMessage): LiveEvent[] {
@@ -44,7 +44,8 @@ export class LiveSession {
 
   static async open(onEvent: (e: LiveEvent) => void): Promise<LiveSession> {
     const res = await fetch("/api/token");
-    const body = (await res.json().catch(() => ({}))) as { token?: string; model?: string; error?: string };
+    const body = (await res.json().catch(() => ({}))) as { token?: string; model?: string; keyId?: string; error?: string };
+    const keyId = body.keyId;
     if (!res.ok || !body.token || !body.model) throw new Error(body.error ?? `Jeton indisponible (HTTP ${res.status})`);
     const ai = new GoogleGenAI({ apiKey: body.token, httpOptions: { apiVersion: "v1beta" } });
     const session = await ai.live.connect({
@@ -52,8 +53,8 @@ export class LiveSession {
       config: buildLiveConfig(),
       callbacks: {
         onmessage: (msg) => mapServerMessage(msg).forEach(onEvent),
-        onerror: (e) => onEvent({ type: "error", message: e.message || "Erreur de connexion" }),
-        onclose: (e) => onEvent({ type: "closed", reason: e.reason || "Session terminée" }),
+        onerror: (e) => onEvent({ type: "error", message: e.message || "Erreur de connexion", keyId }),
+        onclose: (e) => onEvent({ type: "closed", reason: e.reason || "Session terminée", keyId }),
       },
     });
     return new LiveSession(session);

@@ -12,7 +12,9 @@ import { SessionSlot } from "./sessionSlot.ts";
 import { checkCommand } from "./toolGate.ts";
 import { initialTranscript, transcriptReducer, type ChatMessage } from "./transcript.ts";
 import { buildResumeContext } from "./resume.ts";
-import { friendlyError } from "../live/errors.ts";
+import { friendlyError, keySwitchFor } from "../live/errors.ts";
+import { reportKeyFailure } from "../keys/api.ts";
+import type { KeyFailure } from "../../shared/keys.ts";
 
 export type { ChatMessage } from "./transcript.ts";
 
@@ -59,6 +61,10 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     pendingIds: [] as string[],
     questionAt: 0,
     awaitingAudio: false,
+    /** Dernière question écrite, renvoyée si la session tombe avant d'y répondre (changement de clé). */
+    lastQuestion: "",
+    /** Changements de clé automatiques d'affilée, remis à zéro dès que le prof répond. */
+    keySwitches: 0,
     interruptedUntil: 0,
     connected: false,
     statusShown: "idle" as TutorStatus,
@@ -87,6 +93,7 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
           setLatencyMs(Math.round(performance.now() - s.questionAt));
           s.awaitingAudio = false;
         }
+        s.keySwitches = 0;
         s.player?.enqueue(e.data);
         break;
       case "toolCall": {
@@ -138,12 +145,41 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
         s.queue?.clear();
         s.pendingIds = [];
         engineRef.current?.cancelPending();
-        setError(friendlyError(e.type === "closed" ? e.reason : e.message));
+        const reason = e.type === "closed" ? e.reason : e.message;
+        const failure = keySwitchFor(reason, e.keyId, s.keySwitches);
+        if (failure && e.keyId) {
+          // Clé épuisée ou refusée : on la signale, et on repart tout seul avec la clé suivante.
+          s.keySwitches++;
+          setError(null);
+          setStatus("connecting");
+          s.statusShown = "connecting";
+          void switchKey(e.keyId, failure, reason);
+          break;
+        }
+        setError(friendlyError(reason));
         setStatus("error");
         s.statusShown = "error";
         break;
     }
   }, [boardSummary]);
+
+  /** Change de clé puis rouvre la session ; renvoie la question restée sans réponse. */
+  const switchKey = useCallback(async (keyId: string, failure: KeyFailure, reason: string) => {
+    const s = r.current;
+    const next = await reportKeyFailure(keyId, failure).catch(() => false);
+    if (!next) {
+      setError(friendlyError(reason));
+      setStatus("error");
+      s.statusShown = "error";
+      return;
+    }
+    console.info(`[clés] clé ${keyId} écartée (${failure}), passage à la suivante`);
+    const session = await ensureRef.current();
+    if (session && s.awaitingAudio && s.lastQuestion) {
+      s.questionAt = performance.now();
+      session.sendText(s.lastQuestion);
+    }
+  }, []);
 
   const ensureSession = useCallback(async (): Promise<LiveSession | null> => {
     const s = r.current;
@@ -245,6 +281,7 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     dispatch({ type: "sent", text: t, whileSpeaking: !!r.current.player?.isPlaying() });
     r.current.questionAt = performance.now();
     r.current.awaitingAudio = true;
+    r.current.lastQuestion = t;
     session.sendText(t);
   }, [ensureSession]);
 

@@ -10,7 +10,7 @@ Un professeur particulier virtuel qui explique un exercice **à l'oral et au tab
 ## Prérequis
 
 - Node 26 ou plus récent
-- Une clé Gemini dans la variable d'environnement `GEMINI_API_KEY` (ou `GOOGLE_API_KEY`). Elle reste sur le serveur : le navigateur ne reçoit qu'un jeton temporaire.
+- Une ou plusieurs clés Gemini : dans l'appli (bouton **Clés API**), et/ou dans les variables d'environnement `GEMINI_API_KEY`, `GOOGLE_API_KEY` ou `GEMINI_API_KEYS` (plusieurs clés séparées par des virgules). Les clés restent sur le serveur local (`data/keys.json`, ignoré par Git) : le navigateur ne reçoit qu'un jeton temporaire et n'affiche que la fin des clés. Quand une clé est épuisée (quota, crédits) ou refusée, l'appli passe automatiquement à la suivante ; une clé épuisée est réessayée au bout d'une heure.
 - Un navigateur récent (Chrome ou Edge). **Un casque est conseillé** pour éviter que le micro capte la voix du prof.
 
 ## Lancer

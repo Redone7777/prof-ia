@@ -97,3 +97,25 @@ button { font: inherit; cursor: pointer; }
 .seances-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .seances-date { flex-shrink: 0; color: var(--muted); font-size: 12px; }
 .seances-empty { margin: 10px 12px; color: var(--muted); font-size: 13px; }
+
+/* Clés API */
+.keys-none { background: #fdecec; color: #a12626; }
+.keys-panel { width: 380px; }
+.keys-help, .keys-note { margin: 6px 8px 10px; color: var(--muted); font-size: 13px; line-height: 1.4; }
+.keys-note { margin-top: 10px; font-size: 12px; }
+.keys-list { list-style: none; margin: 0 0 8px; padding: 0; }
+.keys-item { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 8px; }
+.keys-item:hover { background: var(--ground); }
+.keys-hint { font-family: ui-monospace, Consolas, monospace; font-size: 13px; color: var(--ink); }
+.keys-status { flex: 1; font-size: 12px; }
+.keys-ok { color: #1e6b30; }
+.keys-quota, .keys-credits { color: #b35c00; }
+.keys-key { color: #a12626; }
+.keys-source { font-size: 12px; color: var(--muted); }
+.keys-remove { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 3px 8px; font: 12px Inter, sans-serif; color: var(--ink-2); cursor: pointer; }
+.keys-remove:hover { background: #fdecec; color: #a12626; border-color: #f3c2c2; }
+.keys-add { display: flex; gap: 8px; padding: 0 8px; }
+.keys-add input { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font: 13px Inter, sans-serif; }
+.keys-add button { padding: 8px 12px; border: 0; border-radius: 8px; background: var(--blue); color: #fff; font: 600 13px Inter, sans-serif; cursor: pointer; }
+.keys-add button:disabled { opacity: 0.5; cursor: default; }
+.keys-error { margin: 8px; color: #a12626; font-size: 13px; }

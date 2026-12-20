@@ -1,0 +1,71 @@
+import { expect, test } from "vitest";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createApp } from "../../server/app.ts";
+import { KeyRing } from "../../server/keyring.ts";
+import { seanceStore } from "../../server/seances.ts";
+
+const A = "AIzaSyAAAAAAAAAAAAAAAA1111";
+const B = "AIzaSyBBBBBBBBBBBBBBBB2222";
+async function setup(keys: string[], refuse: string[] = []) {
+  const dir = mkdtempSync(join(tmpdir(), "app-"));
+  const ring = new KeyRing(join(dir, "keys.json"), keys);
+  await ring.load();
+  const used: string[] = [];
+  const app = createApp({
+    ring,
+    seances: seanceStore(join(dir, "seances")),
+    makeClient: (key) => ({
+      authTokens: {
+        create: async () => {
+          used.push(key);
+          if (refuse.includes(key)) throw new Error("API key not valid. Please pass a valid API key.");
+          return { name: `tok-${key.slice(-4)}` };
+        },
+      },
+    }),
+  });
+  const req = (path: string, init: RequestInit = {}) =>
+    app.request(path, { ...init, headers: { host: "localhost:5173", "content-type": "application/json", ...(init.headers ?? {}) } });
+  return { ring, used, req };
+}
+
+test("jeton : renvoie aussi l'id de la clé utilisée (jamais la clé)", async () => {
+  const { req } = await setup([A]);
+  const body = await (await req("/api/token")).json();
+  expect(body).toMatchObject({ token: "tok-1111", keyId: "env-0" });
+  expect(JSON.stringify(body)).not.toContain(A);
+});
+test("jeton : une clé refusée à la création est écartée et la suivante est essayée", async () => {
+  const { req, used, ring } = await setup([A, B], [A]);
+  const body = await (await req("/api/token")).json();
+  expect(body.keyId).toBe("env-1");
+  expect(used).toEqual([A, B]);
+  expect(ring.list(Date.now())[0].status).toBe("key");
+});
+test("jeton : aucune clé utilisable → 503 avec un message clair", async () => {
+  const { req } = await setup([]);
+  const res = await req("/api/token");
+  expect(res.status).toBe(503);
+  expect((await res.json()).error).toMatch(/Aucune clé Gemini/);
+});
+test("le navigateur signale une clé épuisée → elle est mise de côté", async () => {
+  const { req } = await setup([A, B]);
+  const res = await req("/api/keys/env-0/failed", { method: "POST", body: JSON.stringify({ failure: "credits" }) });
+  expect(await res.json()).toEqual({ ok: true, next: true });
+  expect((await (await req("/api/token")).json()).keyId).toBe("env-1");
+});
+test("ajout et retrait de clé depuis l'appli ; la liste ne contient que la fin des clés", async () => {
+  const { req } = await setup([]);
+  const added = await (await req("/api/keys", { method: "POST", body: JSON.stringify({ key: B }) })).json();
+  expect(added).toEqual([expect.objectContaining({ hint: "…2222", source: "app", status: "ok" })]);
+  expect(JSON.stringify(added)).not.toContain(B);
+  await req(`/api/keys/${added[0].id}`, { method: "DELETE" });
+  expect(await (await req("/api/keys")).json()).toEqual([]);
+});
+test("une page d'un autre site est refusée", async () => {
+  const { req } = await setup([A]);
+  const res = await req("/api/keys", { method: "POST", body: JSON.stringify({ key: B }), headers: { origin: "https://evil.example" } });
+  expect(res.status).toBe(403);
+});

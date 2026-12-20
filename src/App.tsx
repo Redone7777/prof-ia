@@ -6,6 +6,7 @@ import { Board } from "./ui/Board.tsx";
 import { ControlBar } from "./ui/ControlBar.tsx";
 import { Header } from "./ui/Header.tsx";
 import { SeancesMenu } from "./ui/SeancesMenu.tsx";
+import { KeysMenu } from "./ui/KeysMenu.tsx";
 import { useSeances } from "./seances/useSeances.ts";
 import { Sidebar } from "./ui/Sidebar.tsx";
 
@@ -31,6 +32,7 @@ function TutorPage() {
   return (
     <div className="app">
       <Header status={tutor.status} latencyMs={tutor.latencyMs}>
+        <KeysMenu />
         <SeancesMenu list={seances.list} currentId={seances.currentId} onNew={() => void seances.startNew()} onOpen={(id) => void seances.open(id)} />
       </Header>
       <main className="main">
