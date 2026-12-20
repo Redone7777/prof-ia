@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { buildLessonPrompt } from "../../src/tutor/lessonPrompt.ts";
 
-const ask = (o: Partial<Parameters<typeof buildLessonPrompt>[0]>) => buildLessonPrompt({ question: "Et après ?", messages: [], board: [], remaining: [], said: "", hasImage: false, ...o });
+const ask = (o: Partial<Parameters<typeof buildLessonPrompt>[0]>) => buildLessonPrompt({ question: "Et après ?", messages: [], board: [], remaining: [], hasImage: false, ...o });
 test("question : conversation, tableau et suite prévue sont transmis", () => {
   const p = ask({
     messages: [{ role: "user", text: "C'est quoi LTL ?" }, { role: "prof", text: "La logique temporelle linéaire…" }],
@@ -25,9 +25,8 @@ test("les photos envoyées sont signalées", () => {
   expect(ask({ messages: [{ role: "user", text: "Résous-le", image: "data:x" }] })).toContain("Élève : (photo envoyée) Résous-le");
   expect(ask({ hasImage: true })).toMatch(/image jointe/i);
 });
-test("la phrase que l'élève vient d'entendre est transmise, pour enchaîner sans se répéter", () => {
-  const p = ask({ said: " Alors, voyons ça. " });
-  expect(p).toContain("« Alors, voyons ça. »");
+test("rappel juste avant la question : la réponse s'écrit aussi au tableau, même pour réexpliquer", () => {
+  const p = ask({ board: ["tree-1 : arbre"] });
+  expect(p).toMatch(/au tableau[^\n]*même si[^\n]*déjà/);
   expect(p.endsWith("Et après ?")).toBe(true);
-  expect(ask({})).not.toContain("«");
 });

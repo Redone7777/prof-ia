@@ -4,8 +4,8 @@ Date : 2026-12-19 · Source : `cahier_des_charges_assistant_ia.md` · Maquette v
 
 > **Mise à jour du 2026-12-20 : cerveau et voix séparés.** Les §4, 5, 6.2, 6.4, 7 et 8 décrivent la première version, où Gemini Live raisonnait, parlait et dessinait. En vrai il oubliait ses outils ou les récitait à l'oral, et la réflexion `MEDIUM` donnait 4,7 s de latence et un tableau vide. Désormais :
 > - **Cerveau** (`POST /api/lesson`, `server/lesson.ts`) : un modèle texte reçoit la question, la conversation, le tableau et la dernière image. Il renvoie au fil de l'eau un tableau JSON de « temps » `{ say, draw[] }`.
-> - **Voix** (`gemini-4-live`, sans outil) : accuse réception, puis lit mot pour mot chaque phrase reçue (« DIS : … »).
-> - **Une seule personne à l'oreille** : le cerveau reçoit la phrase d'attente que l'élève vient d'entendre et enchaîne dessus. À l'écrit, l'application la choisit (`ACKS`). Les simples politesses (« merci », « salut ») ne vont pas au cerveau : la voix y répond seule. Les formules d'accueil en tête de leçon sont retirées (`dropOpener`).
+> - **Voix** (`gemini-4-live`, sans outil) : lit mot pour mot chaque phrase reçue (« DIS : … »).
+> - **Une seule IA répond** : le cerveau. La voix ne dit rien d'elle-même (ses réponses spontanées au micro ne sont ni jouées ni affichées). Une leçon n'écrase jamais les éléments des précédentes (`FreshIds`).
 > - **`LessonPlayer`** (navigateur) : dessine et fait dire un temps après l'autre. Un bruit met en pause puis la phrase est redite ; une nouvelle question remplace la leçon ; « arrête » l'annule.
 > - Approches écartées : réflexion plus forte en Live (essayée) ; outil « demander au cerveau » appelé par la voix (dépend encore de ses appels d'outils).
 

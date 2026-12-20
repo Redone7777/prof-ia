@@ -4,10 +4,10 @@ import { BRAIN_PROMPT } from "../shared/prompt.ts";
 
 /**
  * Modèles qui préparent la leçon, du préféré au dernier secours. En gratuit, les premiers ont
- * environ 20 requêtes par jour chacun et Flash Lite 500. Essai du 20/12/2026 : Helium répond en 4 s,
- * gemini-4-hydrogen reste muet plus de 30 s avec une clé gratuite, d'où sa place.
+ * environ 20 requêtes par jour chacun et Flash Lite 500. gemini-4-hydrogen est en pause : muet
+ * plus de 30 s avec une clé gratuite (essai du 20/12/2026).
  */
-export const BRAIN_MODELS = ["gemini-helium", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-4-hydrogen", "gemini-3.5-flash-lite"] as const;
+export const BRAIN_MODELS = ["gemini-helium", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"] as const;
 /** Sans premier mot au bout de ce délai, on passe au modèle suivant. */
 export const FIRST_TEXT_MS = 12_000;
 

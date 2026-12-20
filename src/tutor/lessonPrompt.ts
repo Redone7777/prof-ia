@@ -4,14 +4,12 @@ import type { ChatMessage } from "./transcript.ts";
 const MAX_HISTORY_CHARS = 6000;
 
 /** Le cerveau ne garde rien d'une question à l'autre : on lui redonne la conversation et le tableau. */
-export function buildLessonPrompt({ question, messages, board, remaining, said, hasImage }: {
+export function buildLessonPrompt({ question, messages, board, remaining, hasImage }: {
   question: string;
   messages: ChatMessage[];
   board: string[];
   /** Phrases prévues par la réponse précédente mais coupées par l'élève. */
   remaining: string[];
-  /** Phrase d'attente que l'élève vient d'entendre (vide si inconnue). */
-  said: string;
   hasImage: boolean;
 }): string {
   const lines: string[] = [];
@@ -28,7 +26,7 @@ export function buildLessonPrompt({ question, messages, board, remaining, said, 
     board.length ? `Éléments au tableau (id : contenu) :\n${board.join("\n")}` : "Le tableau est vide.",
     remaining.length ? `L'élève t'a coupé. Suite prévue, pas encore dite :\n${remaining.join("\n")}` : "",
     hasImage ? "L'image jointe est la dernière envoyée par l'élève." : "",
-    said.trim() ? `Tu viens de lui dire : « ${said.trim()} » Ta première phrase en est la suite directe.` : "",
+    "Si tu expliques quelque chose, montre-le au tableau pendant que tu parles, avec de nouveaux éléments, même si un schéma ou une étape y est déjà.",
     `Demande de l'élève, à laquelle tu réponds maintenant : ${question}`,
   ].filter(Boolean).join("\n\n");
 }

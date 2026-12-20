@@ -8,10 +8,11 @@ import type { BoardCommand, BoardItem } from "../board/types.ts";
 import { LiveSession, type LiveEvent } from "../live/session.ts";
 import { DrawQueue } from "../sync/drawQueue.ts";
 import { toJpegBase64, toThumbnail } from "./image.ts";
+import { FreshIds } from "./freshIds.ts";
 import { fetchLesson } from "./lessonApi.ts";
 import { LessonPlayer } from "./lessonPlayer.ts";
 import { buildLessonPrompt } from "./lessonPrompt.ts";
-import { ACKS, asksToStop, dropOpener, isSmallTalk } from "./speech.ts";
+import { asksToStop } from "./speech.ts";
 import { SessionSlot } from "./sessionSlot.ts";
 import { checkCommand } from "./toolGate.ts";
 import { initialTranscript, transcriptReducer, type ChatMessage } from "./transcript.ts";
@@ -84,14 +85,8 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     heardAt: 0,
     heardAnswered: false,
     launchedVoice: "",
-    /** Message à envoyer à la voix dès qu'une session est ouverte (accusé de réception d'une question écrite), et le dernier envoyé. */
-    toVoice: "",
-    lastToVoice: "",
-    ackCount: 0,
-    /** Phrase d'attente que l'élève vient d'entendre : le cerveau enchaîne dessus. */
-    said: "",
-    /** La voix lit notre accusé de réception : son texte exact est déjà affiché. */
-    readingAck: false,
+    /** Ids de la leçon en cours : elle n'écrase pas les éléments des précédentes. */
+    ids: new FreshIds([]),
     /** Dernière phrase de la leçon envoyée à la voix : redite après un bruit, elle ne s'affiche pas deux fois. */
     lastSaid: "",
     /** Changements de clé automatiques d'affilée, remis à zéro dès que le prof répond. */
@@ -112,6 +107,7 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     const s = r.current;
     for (const c of calls) {
       const parsed = parseToolCall(c.tool, c.args);
+      if (parsed.ok) parsed.command = s.ids.apply(parsed.command);
       const known = new Set([...(engineRef.current?.items() ?? []).map((i) => i.id), ...s.pendingIds]);
       const refused = parsed.ok ? checkCommand(parsed.command, known) : parsed.error;
       if (!parsed.ok || refused) {
@@ -138,6 +134,7 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     const thinking = new AbortController();
     s.thinking = thinking;
     lesson.start();
+    s.ids = new FreshIds([...(engineRef.current?.items() ?? []).map((i) => i.id), ...s.pendingIds]);
     s.lastSaid = "";
     trace(s.player, "think", question);
     const prompt = buildLessonPrompt({
@@ -145,16 +142,13 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
       messages: messagesRef.current,
       board: (engineRef.current?.items() ?? []).map((i) => `${i.id} : ${i.summary}`),
       remaining,
-      said: s.said,
       hasImage: s.lastImage !== "",
     });
-    let first = true;
     try {
       const count = await fetchLesson({ prompt, ...(s.lastImage ? { image: s.lastImage } : {}) }, thinking.signal, (beat) => {
         if (s.thinking !== thinking) return;
         trace(s.player, "beat", beat.say);
-        lesson.add(first ? { ...beat, say: dropOpener(beat.say) } : beat);
-        first = false;
+        lesson.add(beat);
       });
       if (s.thinking !== thinking) return;
       if (count === 0) throw new Error("le prof n'a rien préparé, repose ta question");
@@ -176,31 +170,32 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
       case "audio":
         s.lesson?.voice();
         s.heardAnswered = true;
+        s.keySwitches = 0;
+        if (!s.lesson?.saying) break; // la voix réagit d'elle-même au micro : seul le cerveau répond
         if (s.awaitingAudio) {
           setLatencyMs(Math.round(performance.now() - s.questionAt));
           s.awaitingAudio = false;
         }
-        s.keySwitches = 0;
         s.player?.enqueue(e.data);
         break;
       case "interrupted":
+        if (!s.lesson?.saying && !s.player?.isPlaying()) {
+          s.lesson?.rewind(); // seule la réaction muette de la voix est coupée
+          break;
+        }
         s.player?.flush();
         s.queue?.clear();
         s.pendingIds = [];
         engineRef.current?.cancelPending();
         s.interruptedUntil = performance.now() + INTERRUPTED_MS;
         s.lesson?.interrupted();
-        s.readingAck = false;
         dispatch({ type: "interrupted" });
         break;
       case "inputTranscript":
         dispatch({ type: "chunk", role: "user", text: e.text });
         // Transcription en retard : la suite complète la question déjà partie, tant que rien n'a été répondu.
         if (!s.heard && s.launchedVoice && s.lesson?.preparing) s.heard = s.launchedVoice;
-        if (!s.heard) {
-          s.heardAnswered = false;
-          s.said = "";
-        }
+        if (!s.heard) s.heardAnswered = false;
         s.heard += e.text;
         s.heardAt = performance.now();
         s.lesson?.hold();
@@ -208,17 +203,14 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
         s.awaitingAudio = true;
         break;
       case "outputTranscript":
-        // Phrase lue : son texte exact est déjà affiché (la transcription perd parfois des mots).
-        if (s.lesson?.saying || s.readingAck) break;
-        s.said += e.text;
-        dispatch({ type: "chunk", role: "prof", text: e.text });
-        break;
-      case "turnComplete":
-        s.readingAck = false;
+        break; // le texte exact des phrases est déjà affiché
+      case "turnComplete": {
+        const spoke = s.lesson?.saying;
         s.lesson?.turnComplete();
-        // La phrase d'attente et la leçon qui la suit forment un seul message.
-        if (!s.lesson?.active && !s.heard) dispatch({ type: "turnEnd" });
+        // Les phrases d'une même leçon forment un seul message.
+        if (spoke && !s.lesson?.active) dispatch({ type: "turnEnd" });
         break;
+      }
       case "closed":
       case "error":
         s.slot.drop(); // ferme aussi la socket (goAway) ; ses événements suivants sont ignorés
@@ -228,13 +220,11 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
         s.pendingIds = [];
         engineRef.current?.cancelPending();
         s.lesson?.rewind();
-        s.readingAck = false;
         const reason = e.type === "closed" ? e.reason : e.message;
         const failure = keySwitchFor(reason, e.keyId, s.keySwitches);
         if (failure && e.keyId) {
           // Clé épuisée ou refusée : on la signale, et on repart tout seul avec la clé suivante.
           s.keySwitches++;
-          if (s.awaitingAudio && !s.launchedVoice && !s.heard) s.toVoice = s.lastToVoice; // envoyé à la session morte
           setError(null);
           setStatus("connecting");
           s.statusShown = "connecting";
@@ -264,7 +254,6 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
       setMicOn(false);
       s.thinking?.abort();
       s.lesson?.cancel();
-      s.toVoice = "";
       setError(friendlyError(reason));
       setStatus("error");
       s.statusShown = "error";
@@ -333,7 +322,6 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
         if (gen !== -1 && !s.slot.isCurrent(gen)) return null;
         s.thinking?.abort();
         s.lesson?.cancel();
-        s.toVoice = "";
         setError(friendlyError(err instanceof Error ? err.message : String(err)));
         setStatus("error");
         s.statusShown = "error";
@@ -373,24 +361,16 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     const timer = window.setInterval(() => {
       const s = r.current;
       if (!s.slot.current) return;
-      if (s.toVoice) {
-        s.readingAck = s.toVoice === s.said;
-        if (s.readingAck) read(s.said);
-        else s.slot.current.sendText(`ÉLÈVE : ${s.toVoice}`);
-        s.toVoice = "";
-        s.lesson?.voice(); // la leçon attend la fin de l'accusé de réception
-      }
       if (s.heard && performance.now() - s.heardAt > (s.heardAnswered ? HEARD_ANSWERED_MS : HEARD_SILENT_MS)) {
         const question = s.heard.trim();
         s.launchedVoice = s.heard;
         s.heard = "";
-        // « Merci », « salut » : la voix vient de répondre, une leçon la répéterait.
-        if (!isSmallTalk(question) || s.lesson?.active) void launch(question);
+        void launch(question);
       }
       s.lesson?.tick();
     }, LESSON_TICK_MS);
     return () => window.clearInterval(timer);
-  }, [launch, read]);
+  }, [launch]);
 
   const ensureRef = useRef(ensureSession);
   ensureRef.current = ensureSession;
@@ -424,7 +404,7 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     }
   }, []);
 
-  /** Question écrite : la voix dit une phrase d'attente pendant que le cerveau prépare la réponse. */
+  /** Question écrite : le cerveau prépare la réponse pendant que la session vocale s'ouvre. */
   const submit = useCallback((text: string, question: string, image?: string) => {
     const s = r.current;
     ensurePlayer();
@@ -435,10 +415,7 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     s.launchedVoice = "";
     setError(null);
     trace(s.player, "question", question);
-    const alone = !image && isSmallTalk(question) && !s.lesson?.active; // politesse : la voix répond seule
-    s.said = alone || asksToStop(question) ? "" : ACKS[s.ackCount++ % ACKS.length];
-    s.toVoice = s.lastToVoice = s.said || question;
-    if (!alone) void launch(question);
+    void launch(question);
     void ensureSession();
   }, [launch, ensurePlayer, ensureSession]);
 
@@ -486,9 +463,6 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     s.thinking?.abort();
     s.lesson?.cancel();
     s.lastImage = "";
-    s.toVoice = "";
-    s.said = "";
-    s.readingAck = false;
     s.heard = "";
     s.launchedVoice = "";
     setError(null);

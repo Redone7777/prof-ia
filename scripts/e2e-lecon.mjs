@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
-import { ACKS } from "../src/tutor/speech.ts";
 
 const vite = await createServer({
   server: { port: 5198, strictPort: true, proxy: {}, hmr: false },
@@ -81,47 +80,41 @@ async function scene(brain, { deadSessions = 0 } = {}) {
     await page.getByLabel("Écrire une question").fill(q);
     await page.getByRole("button", { name: "Envoyer", exact: true }).click();
   };
-  const spoken = () => heard.filter((t) => t.startsWith("DIS : ")).map((t) => t.slice(6)).filter((t) => !ACKS.includes(t));
+  const spoken = () => heard.filter((t) => t.startsWith("DIS : ")).map((t) => t.slice(6));
   const items = () => page.evaluate(() => window.__engine.items().map((i) => i.id));
   return { page, prompts, heard, setups, send, say, live, ask, spoken, items };
 }
 
 async function written() {
   const s = await scene(() => [
-    beat("Bien sûr ! Un index évite de tout lire.", text("def", "Index = raccourci")),
+    beat("Un index évite de tout lire.", text("def", "Index = raccourci")),
     beat("Voici comment le créer.", { tool: "write_formula", args: { id: "f", latex: "CREATE INDEX idx_user ON users(email)" } }, { tool: "write_code", args: { id: "c", code: "CREATE INDEX idx_user\nON users(email);", language: "sql" } }),
     beat("Tu veux un exemple ?"),
   ]);
   await s.ask("Explique les index");
   check(await until(() => s.spoken().length === 3), "écrit : les trois phrases sont dites");
-  const ack = s.heard[0].slice(6);
-  check(ACKS.includes(ack), "écrit : la voix accuse d'abord réception");
-  check(s.prompts[0].includes(`« ${ack} »`), "écrit : le cerveau sait ce que la voix vient de dire");
-  check(s.spoken()[0] === "Un index évite de tout lire.", "écrit : pas de deuxième « bien sûr »");
+  check(s.heard.every((t) => t.startsWith("DIS : ")), "écrit : pas de phrase d'attente, le prof commence par l'explication");
   check(!s.setups[0].tools, "écrit : la voix n'a aucun outil");
   check(await until(async () => (await s.items()).join() === "def,c"), "écrit : définition et code au tableau, SQL en formule refusé");
-  check(await until(async () => (await s.page.getByTestId("messages").innerText()).includes(`${ack} Un index évite de tout lire. Voici comment le créer. Tu veux un exemple ?`)), "écrit : une leçon = un seul message");
+  check(await until(async () => (await s.page.getByTestId("messages").innerText()).includes(`Un index évite de tout lire. Voici comment le créer. Tu veux un exemple ?`)), "écrit : une leçon = un seul message");
+  s.prompts.length = 0;
+  await s.ask("J'ai rien compris");
+  check(await until(async () => (await s.items()).join() === "def,c,def-2,c-2"), "écrit : une réexplication s'écrit à la suite, sans remplacer l'ancienne");
   check(await until(async () => (await s.page.getByTestId("status").getAttribute("data-status")) === "listening"), "écrit : à la fin, le prof écoute");
 }
 
 async function oral() {
-  const s = await scene(() => [beat("Voilà l'arbre.", text("arbre", "Arbre B"))]);
+  const s = await scene((_p, n) => (n === 1 ? [beat("Bonjour !")] : [beat("Voilà l'arbre.", text("arbre", "Arbre B"))]));
   await s.ask("Salut");
-  check(await until(async () => (await s.page.getByTestId("messages").innerText()).includes("D'accord.")) && s.heard.join() === "ÉLÈVE : Salut" && s.prompts.length === 0, "« salut » : une seule IA répond");
+  await until(() => s.spoken().length === 1);
   s.send({ inputTranscription: { text: "Comment ça marche" } });
   s.say("Bonne question.");
   s.send({ turnComplete: true });
   s.send({ inputTranscription: { text: " exactement ?" } });
   check(await until(() => s.spoken().at(-1) === "Voilà l'arbre."), "oral : la question parlée déclenche une leçon");
   check(s.prompts.at(-1).endsWith("Comment ça marche exactement ?"), "oral : la question arrive entière au cerveau");
-  check(s.prompts.at(-1).includes("« Bonne question. »"), "oral : le cerveau sait ce que la voix vient de dire");
+  check(!(await s.page.getByTestId("messages").innerText()).includes("Bonne question"), "oral : la voix ne répond pas d'elle-même");
   check(await until(async () => (await s.items()).join() === "arbre"), "oral : le tableau se remplit");
-  await until(async () => (await s.page.getByTestId("status").getAttribute("data-status")) === "listening");
-  s.send({ inputTranscription: { text: "Merci beaucoup !" } });
-  s.say("Avec plaisir !");
-  s.send({ turnComplete: true });
-  await new Promise((r) => setTimeout(r, 2500)); // absence d'événement : plus long que le délai de fin de question
-  check(s.prompts.length === 1 && s.spoken().length === 1, "« merci » à l'oral : une seule IA répond");
 }
 
 async function thinking() {
@@ -131,8 +124,7 @@ async function thinking() {
   const board = s.page.locator(".board").getByText("Le prof réfléchit");
   check(!(await chat.isVisible()), "réflexion : rien tant qu'aucune question n'est posée");
   await s.ask("Explique");
-  const ack = () => s.page.getByTestId("messages").innerText().then((t) => ACKS.some((a) => t.includes(a)));
-  check(await until(async () => (await ack()) && (await chat.isVisible()) && (await board.isVisible())), "réflexion : visible dans la conversation et sur le tableau");
+  check(await until(async () => (await chat.isVisible()) && (await board.isVisible())), "réflexion : visible dans la conversation et sur le tableau");
   if (process.argv[2]) await s.page.screenshot({ path: join(process.argv[2], "reflexion.png") });
   answer();
   check(await until(async () => s.spoken().length === 1 && !(await chat.isVisible()) && !(await board.isVisible())), "réflexion : disparaît quand l'explication commence");
@@ -168,10 +160,10 @@ async function noise() {
 async function keySwitch() {
   const s = await scene(() => [beat("Un.", text("a", "A"))], { deadSessions: 2 });
   await s.ask("Explique");
-  check(await until(() => s.spoken().join() === "Un."), "clés sans crédits : la question survit aux bascules");
-  check(ACKS.includes(s.heard[0].slice(6)) && s.heard.join() === `${s.heard[0]},${s.heard[0]},DIS : Un.` && s.prompts.length === 1, "clés sans crédits : une seule leçon, accusé de réception sur la bonne session");
+  check(await until(() => s.heard.join() === "DIS : Un.,DIS : Un."), "clés sans crédits : la question survit aux bascules"); // dite à la session morte, puis redite
+  check(s.prompts.length === 1, "clés sans crédits : une seule leçon");
   check((await s.page.getByTestId("messages").innerText()).split("Explique").length === 2, "clés sans crédits : la question s'affiche une fois");
-  check((await s.page.getByTestId("messages").innerText()).split(s.heard[0].slice(6)).length === 2, "clés sans crédits : l'accusé de réception s'affiche une fois");
+  check((await s.page.getByTestId("messages").innerText()).split("Un.").length === 2, "clés sans crédits : la réponse s'affiche une fois");
 }
 
 async function keySwitchMic() {

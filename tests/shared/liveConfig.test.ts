@@ -60,9 +60,7 @@ test("la voix : lit mot pour mot ce qui suit DIS, et n'explique rien d'elle-mêm
   expect(VOICE_PROMPT).toMatch(/n'explique jamais/i);
   expect(buildLiveConfig().thinkingConfig).toEqual({ thinkingLevel: "MINIMAL" });
 });
-test("une seule personne : le cerveau enchaîne sur la phrase d'attente, la voix ne salue ni ne complimente", () => {
-  expect(BRAIN_PROMPT).toMatch(/suite directe/);
-  expect(BRAIN_PROMPT).toMatch(/jamais[^\n]*« Bien sûr »/i);
-  expect(VOICE_PROMPT).toMatch(/ni compliment/);
-  expect(VOICE_PROMPT).toMatch(/remercie/);
+test("une réexplication se redessine, jamais seulement à l'oral", () => {
+  expect(BRAIN_PROMPT).toMatch(/réexpli[^\n]*redessine/i);
+  expect(BRAIN_PROMPT).not.toMatch(/phrase d'attente/);
 });

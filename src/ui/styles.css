@@ -125,7 +125,7 @@ button { font: inherit; cursor: pointer; }
 .keys-count-ok { background: #ebf7ee; color: #1e6b30; }
 .keys-count-bad { background: #fdecec; color: #a12626; }
 
-.keys-panel { position: absolute; right: 0; top: calc(100% + 10px); z-index: 30; width: 340px; padding-bottom: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 16px 40px rgba(22, 24, 29, 0.14), 0 2px 6px rgba(22, 24, 29, 0.06); overflow: hidden; }
+.keys-panel { position: absolute; right: 0; top: calc(100% + 10px); z-index: 30; width: min(400px, calc(100vw - 32px)); padding-bottom: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 16px 40px rgba(22, 24, 29, 0.14), 0 2px 6px rgba(22, 24, 29, 0.06); overflow: hidden; }
 .keys-head { padding: 14px 18px 8px; }
 .keys-head h2 { margin: 0; font: 600 16px "Space Grotesk", sans-serif; color: var(--ink); }
 .keys-head p { margin: 4px 0 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
@@ -138,8 +138,8 @@ button { font: inherit; cursor: pointer; }
 .keys-icon-warn { background: var(--orange-soft); color: var(--orange-ink); }
 .keys-icon-bad { background: #fdecec; color: #a12626; }
 .keys-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
-.keys-hint { font: 600 14px ui-monospace, "Cascadia Code", Consolas, monospace; color: var(--ink); letter-spacing: 0.02em; }
-.keys-source { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.keys-hint { font: 600 14px ui-monospace, "Cascadia Code", Consolas, monospace; color: var(--ink); letter-spacing: 0.02em; white-space: nowrap; }
+.keys-source { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .keys-badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; }
 .keys-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .keys-badge-ok { background: #ebf7ee; color: #1e6b30; }

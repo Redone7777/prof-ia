@@ -3,7 +3,7 @@
 Un professeur particulier virtuel qui explique un exercice **à l'oral et au tableau en même temps**, en direct, et qu'on peut couper à tout moment.
 
 - Un **cerveau** (modèle texte Gemini) prépare l'explication, phrase par phrase, avec ce qui s'écrit au tableau.
-- La **voix** (Gemini Live) t'écoute, accuse réception, puis dit ces phrases.
+- La **voix** (Gemini Live) t'écoute, puis dit ces phrases.
 - Le tableau (Excalidraw) n'affiche que l'essentiel : étapes, formules, schémas, mots-clés.
 - Chaque dessin attend que la voix arrive au bon moment avant d'apparaître.
 - Parle (ou écris) pendant l'explication : le prof s'arrête net et répond. « Arrête » ou « attends » suffit à le faire taire.
@@ -34,7 +34,7 @@ Puis ouvrir http://localhost:5173.
 | Rôle | Modèle | Où le changer |
 |---|---|---|
 | Voix | `gemini-4-live` | `LIVE_MODEL` dans `shared/liveConfig.ts` |
-| Cerveau | `gemini-helium`, puis 3.8 Flash, 3.6 Flash, 4 Hydrogen et 3.5 Flash Lite si le précédent est épuisé ou muet | `BRAIN_MODELS` dans `server/lesson.ts` |
+| Cerveau | `gemini-helium`, puis 3.8 Flash, 3.6 Flash et 3.5 Flash Lite si le précédent est épuisé ou muet | `BRAIN_MODELS` dans `server/lesson.ts` |
 
 Chaque question utilise une requête du cerveau. En gratuit (relevé le 20/12/2026) : 20 par jour et par modèle, 500 pour Flash Lite, voix illimitée.
 
