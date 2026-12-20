@@ -86,7 +86,7 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
 
   const handleEvent = useCallback((e: LiveEvent) => {
     const s = r.current;
-    trace(s.player, e.type, e.type === "toolCall" ? e.calls.map((c) => c.name + ":" + String((c.args as { id?: string })?.id ?? "")).join(",") : e.type === "audio" ? String(e.data.length) : "text" in e ? e.text : "");
+    trace(s.player, e.type, e.type === "toolCall" ? e.calls.map((c) => c.name + ":" + String((c.args as { id?: string; target_id?: string })?.id ?? (c.args as { target_id?: string })?.target_id ?? "")).join(",") : e.type === "audio" ? String(e.data.length) : "text" in e ? e.text : e.type === "closed" ? e.reason : e.type === "error" ? e.message : "");
     switch (e.type) {
       case "audio":
         if (s.awaitingAudio) {
@@ -107,6 +107,7 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
           const refused = checkCommand(parsed.command, known);
           if (refused) {
             console.warn("[outil refusé]", refused);
+            trace(s.player, "refused", `${c.name} : ${refused}`);
             return { id: c.id, name: c.name, response: { error: refused } };
           }
           s.pendingIds.push(commandId(parsed.command));
@@ -196,7 +197,10 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
             s.pendingIds.shift();
             trace(s.player, "draw", cmd.type + ":" + ("id" in cmd ? cmd.id : ""));
             void engineRef.current?.apply(cmd).then((res) => {
-              if (!res.ok) console.warn("[tableau]", res.error);
+              if (!res.ok) {
+                console.warn("[tableau]", res.error);
+                trace(s.player, "drawError", res.error);
+              }
             });
           }, (opts.syncOffsetMs ?? 0) / 1000);
         }
@@ -282,6 +286,7 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     r.current.questionAt = performance.now();
     r.current.awaitingAudio = true;
     r.current.lastQuestion = t;
+    trace(r.current.player, "question", t);
     session.sendText(t);
   }, [ensureSession]);
 

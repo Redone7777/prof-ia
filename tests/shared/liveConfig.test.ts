@@ -22,3 +22,9 @@ test("le prompt impose un débit posé et des formules dites en français parlé
 test("le prompt impose les délimiteurs $…$ pour le TeX", () => {
   expect(SYSTEM_PROMPT).toMatch(/toujours entre \$…\$/i);
 });
+test("le prompt impose d'écrire régulièrement, y compris pour une notion et pour un exemple demandé", () => {
+  expect(SYSTEM_PROMPT).toMatch(/toutes les deux ou trois phrases/);
+  expect(SYSTEM_PROMPT).toMatch(/notion/i);
+  expect(SYSTEM_PROMPT).toMatch(/exemple.*au tableau/i);
+  expect(SYSTEM_PROMPT).not.toMatch(/ne reçoit que/);
+});
