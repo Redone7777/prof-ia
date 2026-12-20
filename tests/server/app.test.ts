@@ -89,3 +89,11 @@ test("leçon : question vide → 400 ; cerveau indisponible → 503, sans mettre
   expect((await res.json()).error).toMatch(/RESOURCE_EXHAUSTED/);
   expect(ring.list(Date.now())[0].status).toBe("ok");
 });
+test("DELETE /api/seances/:id supprime la séance ; id invalide refusé", async () => {
+  const { req } = await setup([A]);
+  const call = (method: string, id: string, body?: object) => req(`/api/seances/${id}`, { method, headers: { "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  await call("PUT", "a1", { id: "a1", title: "t", createdAt: 1, updatedAt: 1, messages: [], board: {} });
+  expect((await call("DELETE", "a1")).status).toBe(200);
+  expect((await call("GET", "a1")).status).toBe(404);
+  expect((await call("DELETE", "A_B")).status).toBe(400);
+});

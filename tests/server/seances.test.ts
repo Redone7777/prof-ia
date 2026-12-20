@@ -28,3 +28,13 @@ test("un id dangereux (chemin) est refusé", async () => {
   await expect(s.save(make("../evil", 1))).rejects.toThrow(/id/);
   await expect(s.get("../../package")).rejects.toThrow(/id/);
 });
+test("une séance supprimée disparaît, les autres restent ; la supprimer deux fois ne casse rien", async () => {
+  const s = store();
+  await s.save(make("a1", 10));
+  await s.save(make("b2", 20));
+  await s.remove("a1");
+  await s.remove("a1");
+  expect(await s.get("a1")).toBeNull();
+  expect((await s.list()).map((i) => i.id)).toEqual(["b2"]);
+  await expect(s.remove("../../package")).rejects.toThrow(/id/);
+});

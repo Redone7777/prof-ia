@@ -133,5 +133,12 @@ export function createApp({ ring, seances, makeClient }: AppDeps) {
     return c.json({ ok: true });
   });
 
+  app.delete("/api/seances/:id", async (c) => {
+    const id = c.req.param("id");
+    if (!SEANCE_ID.test(id)) return c.json({ error: "id invalide" }, 400);
+    await seances.remove(id);
+    return c.json({ ok: true });
+  });
+
   return app;
 }

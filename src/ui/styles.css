@@ -109,9 +109,16 @@ button { font: inherit; cursor: pointer; }
 .seances-new:hover { filter: brightness(1.1); }
 .seances-new:focus-visible { outline: 3px solid #9db4ea; outline-offset: 2px; }
 .seances-list { max-height: 340px; overflow-y: auto; padding-bottom: 4px; }
-.seances-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 8px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; }
-.seances-row:hover { background: #fafbfc; }
-.seances-row.current { background: var(--blue-soft); }
+.seances-item { display: flex; align-items: center; padding-right: 8px; border-radius: 10px; }
+.seances-row { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; padding: 10px 8px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; }
+.seances-item:hover { background: #fafbfc; }
+.seances-item.current { background: var(--blue-soft); }
+.seances-confirm { display: flex; align-items: center; gap: 8px; padding: 10px 8px 10px 12px; border-radius: 10px; background: #fdecec; }
+.seances-warning { font-size: 12px; color: #a12626; }
+.seances-cancel, .seances-delete { flex-shrink: 0; height: 30px; padding: 0 11px; border-radius: 8px; font: 600 13px Inter, sans-serif; }
+.seances-cancel { border: 1px solid var(--line); background: var(--panel); color: var(--ink-2); }
+.seances-delete { border: 0; background: #a12626; color: #fff; }
+.seances-cancel:focus-visible, .seances-delete:focus-visible { outline: 3px solid #9db4ea; outline-offset: 1px; }
 .seances-row:focus-visible { outline: 3px solid #9db4ea; outline-offset: -2px; }
 .seances-title { font-size: 14px; font-weight: 500; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .seances-empty { margin-bottom: 4px; line-height: 1.45; }

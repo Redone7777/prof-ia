@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { SeanceInfo } from "../../shared/seance.ts";
+import { TrashIcon } from "./KeysMenu.tsx";
 
 const DAY = 86_400_000;
 
@@ -35,14 +36,18 @@ interface Props {
   currentId: string;
   onNew(): void;
   onOpen(id: string): void;
+  onDelete(id: string): void;
 }
 
-/** Historique des séances de révision : nouvelle séance, ou rouvrir une séance passée. */
-export function SeancesMenu({ list, currentId, onNew, onOpen }: Props) {
+/** Historique des séances de révision : nouvelle séance, rouvrir une séance passée ou la supprimer (après confirmation). */
+export function SeancesMenu({ list, currentId, onNew, onOpen, onDelete }: Props) {
   const [open, setOpen] = useState(false);
+  /** Séance dont la suppression attend une confirmation. */
+  const [confirming, setConfirming] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    setConfirming(null);
     if (!open) return;
     const close = (e: MouseEvent) => {
       if (!root.current?.contains(e.target as Node)) setOpen(false);
@@ -83,11 +88,23 @@ export function SeancesMenu({ list, currentId, onNew, onOpen }: Props) {
             <ul className="keys-list seances-list">
               {list.map((s) => {
                 const current = s.id === currentId;
+                if (s.id === confirming) {
+                  return (
+                    <li key={s.id} className="seances-confirm">
+                      <span className="keys-main">
+                        <span className="seances-title">{s.title}</span>
+                        <span className="seances-warning">Supprimer définitivement ?</span>
+                      </span>
+                      <button type="button" className="seances-cancel" autoFocus onClick={() => setConfirming(null)}>Annuler</button>
+                      <button type="button" className="seances-delete" onClick={() => { setConfirming(null); onDelete(s.id); }}>Supprimer</button>
+                    </li>
+                  );
+                }
                 return (
-                  <li key={s.id}>
+                  <li key={s.id} className={current ? "seances-item current" : "seances-item"}>
                     <button
                       type="button"
-                      className={current ? "seances-row current" : "seances-row"}
+                      className="seances-row"
                       aria-current={current ? "true" : undefined}
                       onClick={() => { setOpen(false); onOpen(s.id); }}
                     >
@@ -102,6 +119,9 @@ export function SeancesMenu({ list, currentId, onNew, onOpen }: Props) {
                           En cours
                         </span>
                       )}
+                    </button>
+                    <button type="button" className="keys-remove" aria-label={`Supprimer la séance ${s.title}`} title="Supprimer" onClick={() => setConfirming(s.id)}>
+                      <TrashIcon />
                     </button>
                   </li>
                 );

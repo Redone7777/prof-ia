@@ -34,7 +34,7 @@ function TutorPage() {
     <div className="app">
       <Header status={tutor.status} latencyMs={tutor.latencyMs}>
         <KeysMenu />
-        <SeancesMenu list={seances.list} currentId={seances.currentId} onNew={() => void seances.startNew()} onOpen={(id) => void seances.open(id)} />
+        <SeancesMenu list={seances.list} currentId={seances.currentId} onNew={() => void seances.startNew()} onOpen={(id) => void seances.open(id)} onDelete={(id) => void seances.remove(id)} />
       </Header>
       <main className="main">
         <div className="stage">

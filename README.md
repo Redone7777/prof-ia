@@ -42,7 +42,7 @@ Chaque question utilise une requête du cerveau. En gratuit (relevé le 20/12/20
 
 - Le tableau ne s'efface jamais : tout s'écrit de haut en bas dans une seule bande, comme un webtoon. Un nouvel exercice continue plus bas, et la molette permet de remonter aux précédents.
 - Chaque séance de révision s'enregistre toute seule dans `data/seances/` (un fichier JSON par séance, ignoré par Git : rien ne part sur GitHub).
-- Bouton **Séances** en haut à droite : « Nouvelle séance » ouvre un tableau vierge, et un clic sur une séance passée la rouvre avec son tableau et sa conversation. Le prof reçoit alors l'historique et reprend là où vous en étiez.
+- Bouton **Séances** en haut à droite : « Nouvelle séance » ouvre un tableau vierge, et un clic sur une séance passée la rouvre avec son tableau et sa conversation. Le prof reçoit alors l'historique et reprend là où vous en étiez. La corbeille à droite d'une séance la supprime définitivement, après confirmation.
 
 ## Tests
 
@@ -70,7 +70,7 @@ node scripts/e2e-reel.mjs <dossier> "question"   # vraie leçon : consomme du qu
 
 Le test à la voix se fait à la main : voir [docs/test-oral.md](docs/test-oral.md).
 
-Test de l'historique des séances, sans appel à Gemini : `node scripts/e2e-seances.mjs <dossier>` (serveur lancé).
+Test de l'historique des séances, sans appel à Gemini : `node scripts/e2e-seances.mjs [dossier de captures]` (sans serveur lancé, séances temporaires).
 
 ## Organisation
 

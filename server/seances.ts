@@ -1,4 +1,4 @@
-import { mkdir, readdir, readFile, writeFile, rename } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { SEANCE_ID, type Seance, type SeanceInfo } from "../shared/seance.ts";
 
@@ -45,6 +45,12 @@ export function seanceStore(dir: string) {
       const tmp = `${file(seance.id)}.tmp`;
       await writeFile(tmp, JSON.stringify(seance), "utf8");
       await rename(tmp, file(seance.id));
+    },
+
+    /** Supprime la séance ; sans effet si elle n'existe pas (ou plus). */
+    async remove(id: string): Promise<void> {
+      checkId(id);
+      await rm(file(id), { force: true });
     },
   };
 }

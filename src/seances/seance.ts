@@ -38,6 +38,11 @@ export async function saveSeance(seance: Seance): Promise<void> {
   if (!res.ok) throw new Error(`séance non enregistrée (HTTP ${res.status})`);
 }
 
+export async function deleteSeance(id: string): Promise<void> {
+  const res = await fetch(`/api/seances/${id}`, { method: "DELETE" });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+}
+
 /**
  * Faut-il enregistrer la séance ? Renvoie la nouvelle signature si oui, null sinon :
  * pas de séance vide, pas pendant que le prof écrit encore, pas si rien n'a changé.
