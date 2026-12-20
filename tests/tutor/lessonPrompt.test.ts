@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { buildLessonPrompt } from "../../src/tutor/lessonPrompt.ts";
 
-const ask = (o: Partial<Parameters<typeof buildLessonPrompt>[0]>) => buildLessonPrompt({ question: "Et après ?", messages: [], board: [], remaining: [], hasImage: false, ...o });
+const ask = (o: Partial<Parameters<typeof buildLessonPrompt>[0]>) => buildLessonPrompt({ question: "Et après ?", messages: [], board: [], remaining: [], said: "", hasImage: false, ...o });
 test("question : conversation, tableau et suite prévue sont transmis", () => {
   const p = ask({
     messages: [{ role: "user", text: "C'est quoi LTL ?" }, { role: "prof", text: "La logique temporelle linéaire…" }],
@@ -24,4 +24,10 @@ test("seuls les derniers échanges sont gardés si la conversation est longue", 
 test("les photos envoyées sont signalées", () => {
   expect(ask({ messages: [{ role: "user", text: "Résous-le", image: "data:x" }] })).toContain("Élève : (photo envoyée) Résous-le");
   expect(ask({ hasImage: true })).toMatch(/image jointe/i);
+});
+test("la phrase que l'élève vient d'entendre est transmise, pour enchaîner sans se répéter", () => {
+  const p = ask({ said: " Alors, voyons ça. " });
+  expect(p).toContain("« Alors, voyons ça. »");
+  expect(p.endsWith("Et après ?")).toBe(true);
+  expect(ask({})).not.toContain("«");
 });

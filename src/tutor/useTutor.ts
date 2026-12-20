@@ -11,7 +11,7 @@ import { toJpegBase64, toThumbnail } from "./image.ts";
 import { fetchLesson } from "./lessonApi.ts";
 import { LessonPlayer } from "./lessonPlayer.ts";
 import { buildLessonPrompt } from "./lessonPrompt.ts";
-import { asksToStop } from "./speech.ts";
+import { ACKS, asksToStop, dropOpener, isSmallTalk } from "./speech.ts";
 import { SessionSlot } from "./sessionSlot.ts";
 import { checkCommand } from "./toolGate.ts";
 import { initialTranscript, transcriptReducer, type ChatMessage } from "./transcript.ts";
@@ -82,9 +82,14 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     heardAt: 0,
     heardAnswered: false,
     launchedVoice: "",
-    /** Question écrite dont la voix n'a pas encore accusé réception (session en cours d'ouverture). */
-    toAck: "",
-    lastQuestion: "",
+    /** Message à envoyer à la voix dès qu'une session est ouverte (accusé de réception d'une question écrite), et le dernier envoyé. */
+    toVoice: "",
+    lastToVoice: "",
+    ackCount: 0,
+    /** Phrase d'attente que l'élève vient d'entendre : le cerveau enchaîne dessus. */
+    said: "",
+    /** La voix lit notre accusé de réception : son texte exact est déjà affiché. */
+    readingAck: false,
     /** Dernière phrase de la leçon envoyée à la voix : redite après un bruit, elle ne s'affiche pas deux fois. */
     lastSaid: "",
     /** Changements de clé automatiques d'affilée, remis à zéro dès que le prof répond. */
@@ -138,13 +143,16 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
       messages: messagesRef.current,
       board: (engineRef.current?.items() ?? []).map((i) => `${i.id} : ${i.summary}`),
       remaining,
+      said: s.said,
       hasImage: s.lastImage !== "",
     });
+    let first = true;
     try {
       const count = await fetchLesson({ prompt, ...(s.lastImage ? { image: s.lastImage } : {}) }, thinking.signal, (beat) => {
         if (s.thinking !== thinking) return;
         trace(s.player, "beat", beat.say);
-        lesson.add(beat);
+        lesson.add(first ? { ...beat, say: dropOpener(beat.say) } : beat);
+        first = false;
       });
       if (s.thinking !== thinking) return;
       if (count === 0) throw new Error("le prof n'a rien préparé, repose ta question");
@@ -180,13 +188,17 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
         engineRef.current?.cancelPending();
         s.interruptedUntil = performance.now() + INTERRUPTED_MS;
         s.lesson?.interrupted();
+        s.readingAck = false;
         dispatch({ type: "interrupted" });
         break;
       case "inputTranscript":
         dispatch({ type: "chunk", role: "user", text: e.text });
         // Transcription en retard : la suite complète la question déjà partie, tant que rien n'a été répondu.
         if (!s.heard && s.launchedVoice && s.lesson?.preparing) s.heard = s.launchedVoice;
-        if (!s.heard) s.heardAnswered = false;
+        if (!s.heard) {
+          s.heardAnswered = false;
+          s.said = "";
+        }
         s.heard += e.text;
         s.heardAt = performance.now();
         s.lesson?.hold();
@@ -194,12 +206,16 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
         s.awaitingAudio = true;
         break;
       case "outputTranscript":
-        // Phrase de la leçon : son texte exact est déjà affiché (la transcription perd parfois des mots).
-        if (!s.lesson?.saying) dispatch({ type: "chunk", role: "prof", text: e.text });
+        // Phrase lue : son texte exact est déjà affiché (la transcription perd parfois des mots).
+        if (s.lesson?.saying || s.readingAck) break;
+        s.said += e.text;
+        dispatch({ type: "chunk", role: "prof", text: e.text });
         break;
       case "turnComplete":
-        // Les phrases d'une même leçon forment un seul message.
-        if (!s.lesson?.turnComplete()) dispatch({ type: "turnEnd" });
+        s.readingAck = false;
+        s.lesson?.turnComplete();
+        // La phrase d'attente et la leçon qui la suit forment un seul message.
+        if (!s.lesson?.active && !s.heard) dispatch({ type: "turnEnd" });
         break;
       case "closed":
       case "error":
@@ -210,12 +226,13 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
         s.pendingIds = [];
         engineRef.current?.cancelPending();
         s.lesson?.rewind();
+        s.readingAck = false;
         const reason = e.type === "closed" ? e.reason : e.message;
         const failure = keySwitchFor(reason, e.keyId, s.keySwitches);
         if (failure && e.keyId) {
           // Clé épuisée ou refusée : on la signale, et on repart tout seul avec la clé suivante.
           s.keySwitches++;
-          if (s.awaitingAudio && !s.launchedVoice && !s.heard) s.toAck = s.lastQuestion; // question envoyée à la session morte
+          if (s.awaitingAudio && !s.launchedVoice && !s.heard) s.toVoice = s.lastToVoice; // envoyé à la session morte
           setError(null);
           setStatus("connecting");
           s.statusShown = "connecting";
@@ -245,7 +262,7 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
       setMicOn(false);
       s.thinking?.abort();
       s.lesson?.cancel();
-      s.toAck = "";
+      s.toVoice = "";
       setError(friendlyError(reason));
       setStatus("error");
       s.statusShown = "error";
@@ -254,6 +271,14 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     console.info(`[clés] clé ${keyId} écartée (${failure}), passage à la suivante`);
     if (s.opening) await s.opening; // l'ouverture qui vient d'échouer n'est pas forcément terminée
     await ensureRef.current();
+  }, []);
+
+  /** Fait lire un texte par la voix et affiche ce texte exact, une seule fois même s'il est redit. */
+  const read = useCallback((text: string) => {
+    const s = r.current;
+    s.slot.current?.sendText(`DIS : ${text}`);
+    if (text !== s.lastSaid) dispatch({ type: "chunk", role: "prof", text: ` ${text}` });
+    s.lastSaid = text;
   }, []);
 
   /** Lecteur audio, file de dessins et lecteur de leçon, créés au premier usage. */
@@ -273,17 +298,13 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
       }, (opts.syncOffsetMs ?? 0) / 1000);
     }
     s.lesson ??= new LessonPlayer({
-      speak: (text) => {
-        s.slot.current?.sendText(`DIS : ${text}`);
-        if (text !== s.lastSaid) dispatch({ type: "chunk", role: "prof", text: ` ${text}` });
-        s.lastSaid = text;
-      },
+      speak: (text) => read(text),
       draw: drawBeat,
       now: () => performance.now(),
       voicePlaying: () => r.current.player?.isPlaying() ?? false,
     });
     return s.player;
-  }, [drawBeat, opts.syncOffsetMs]);
+  }, [drawBeat, read, opts.syncOffsetMs]);
 
   const ensureSession = useCallback(async (): Promise<LiveSession | null> => {
     const s = r.current;
@@ -310,7 +331,7 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
         if (gen !== -1 && !s.slot.isCurrent(gen)) return null;
         s.thinking?.abort();
         s.lesson?.cancel();
-        s.toAck = "";
+        s.toVoice = "";
         setError(friendlyError(err instanceof Error ? err.message : String(err)));
         setStatus("error");
         s.statusShown = "error";
@@ -349,20 +370,24 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     const timer = window.setInterval(() => {
       const s = r.current;
       if (!s.slot.current) return;
-      if (s.toAck) {
-        s.slot.current.sendText(`ÉLÈVE : ${s.toAck}`);
-        s.toAck = "";
+      if (s.toVoice) {
+        s.readingAck = s.toVoice === s.said;
+        if (s.readingAck) read(s.said);
+        else s.slot.current.sendText(`ÉLÈVE : ${s.toVoice}`);
+        s.toVoice = "";
         s.lesson?.voice(); // la leçon attend la fin de l'accusé de réception
       }
       if (s.heard && performance.now() - s.heardAt > (s.heardAnswered ? HEARD_ANSWERED_MS : HEARD_SILENT_MS)) {
+        const question = s.heard.trim();
         s.launchedVoice = s.heard;
         s.heard = "";
-        void launch(s.launchedVoice.trim());
+        // « Merci », « salut » : la voix vient de répondre, une leçon la répéterait.
+        if (!isSmallTalk(question) || s.lesson?.active) void launch(question);
       }
       s.lesson?.tick();
     }, LESSON_TICK_MS);
     return () => window.clearInterval(timer);
-  }, [launch]);
+  }, [launch, read]);
 
   const ensureRef = useRef(ensureSession);
   ensureRef.current = ensureSession;
@@ -396,7 +421,7 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     }
   }, []);
 
-  /** Question écrite : la voix accuse réception pendant que le cerveau prépare la réponse. */
+  /** Question écrite : la voix dit une phrase d'attente pendant que le cerveau prépare la réponse. */
   const submit = useCallback((text: string, question: string, image?: string) => {
     const s = r.current;
     ensurePlayer();
@@ -407,9 +432,10 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     s.launchedVoice = "";
     setError(null);
     trace(s.player, "question", question);
-    s.toAck = question;
-    s.lastQuestion = question;
-    void launch(question);
+    const alone = !image && isSmallTalk(question) && !s.lesson?.active; // politesse : la voix répond seule
+    s.said = alone || asksToStop(question) ? "" : ACKS[s.ackCount++ % ACKS.length];
+    s.toVoice = s.lastToVoice = s.said || question;
+    if (!alone) void launch(question);
     void ensureSession();
   }, [launch, ensurePlayer, ensureSession]);
 
@@ -457,7 +483,9 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     s.thinking?.abort();
     s.lesson?.cancel();
     s.lastImage = "";
-    s.toAck = "";
+    s.toVoice = "";
+    s.said = "";
+    s.readingAck = false;
     s.heard = "";
     s.launchedVoice = "";
     setError(null);
