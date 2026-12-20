@@ -54,13 +54,45 @@ test("highlight avec note ajoute la note comme bloc", async () => {
   expect(engine.items().map((i) => i.id)).toEqual(["step-2", "step-2-note"]);
   expect(engine.items()[0].summary).toContain("entouré");
 });
-test("clear_board vide tout", async () => {
+test("new_section : rien ne s'efface, les anciens éléments sont renommés p1:", async () => {
   const api = fakeApi();
   const engine = new BoardEngine(deps(api) as any);
   await engine.apply({ type: "write_step", id: "step-1", number: 1, text: "a" });
-  await engine.apply({ type: "clear_board" });
-  expect(engine.items()).toEqual([]);
-  expect(api.getSceneElements()).toEqual([]);
+  const before = api.getSceneElements().length;
+  expect((await engine.apply({ type: "new_section" })).ok).toBe(true);
+  expect(api.getSceneElements().length).toBe(before);
+  expect(engine.items().map((i) => i.id)).toEqual(["p1:step-1"]);
+  expect(api.getSceneElements().every((e: any) => e.customData.boardId === "p1:step-1")).toBe(true);
+});
+test("new_section : le nouvel exercice continue dans une nouvelle colonne, sans écraser l'ancien", async () => {
+  const api = fakeApi();
+  const engine = new BoardEngine(deps(api) as any);
+  await engine.apply({ type: "write_step", id: "step-1", number: 1, text: "a" });
+  await engine.apply({ type: "new_section" });
+  await engine.apply({ type: "write_step", id: "step-1", number: 1, text: "b" });
+  const [old, cur] = engine.items();
+  expect(old.id).toBe("p1:step-1");
+  expect(cur.id).toBe("step-1");
+  expect(cur.box.x).toBeGreaterThan(old.box.x);
+  expect(cur.box.y).toBe(old.box.y);
+});
+test("new_section : deux exercices terminés → p1: puis p2:, et un ancien élément reste désignable", async () => {
+  const api = fakeApi();
+  const engine = new BoardEngine(deps(api) as any);
+  await engine.apply({ type: "write_step", id: "s", number: 1, text: "a" });
+  await engine.apply({ type: "new_section" });
+  await engine.apply({ type: "write_step", id: "s", number: 1, text: "b" });
+  await engine.apply({ type: "new_section" });
+  expect(engine.items().map((i) => i.id)).toEqual(["p1:s", "p2:s"]);
+  expect((await engine.apply({ type: "highlight", targetId: "p1:s", kind: "circle", note: "revoir" })).ok).toBe(true);
+  expect(engine.items().map((i) => i.id)).toContain("p1:s-note");
+});
+test("new_section sur un tableau vide ne fait rien", async () => {
+  const api = fakeApi();
+  const engine = new BoardEngine(deps(api) as any);
+  await engine.apply({ type: "new_section" });
+  await engine.apply({ type: "write_step", id: "s", number: 1, text: "a" });
+  expect(engine.items().map((i) => i.id)).toEqual(["s"]);
 });
 test("les commandes s'exécutent dans l'ordre d'appel", async () => {
   const api = fakeApi();

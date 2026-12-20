@@ -23,8 +23,12 @@ test("write_code valide", () => {
   expect(parseToolCall("write_code", { id: "c", code: "print(1)", language: "python" }))
     .toEqual({ ok: true, command: { type: "write_code", id: "c", code: "print(1)", language: "python" } });
 });
-test("clear_board sans argument", () => { expect(parseToolCall("clear_board", undefined)).toEqual({ ok: true, command: { type: "clear_board" } }); });
+
 test("chaque outil déclaré est non bloquant", () => {
-  expect(TOOL_DECLARATIONS.map((t) => t.name).sort()).toEqual(["clear_board","draw_diagram","highlight","write_code","write_formula","write_step","write_text"]);
+  expect(TOOL_DECLARATIONS.map((t) => t.name).sort()).toEqual(["draw_diagram","highlight","new_section","write_code","write_formula","write_step","write_text"]);
   for (const t of TOOL_DECLARATIONS) expect(t.behavior).toBe(Behavior.NON_BLOCKING);
+});
+test("new_section sans argument ; clear_board n'existe plus", () => {
+  expect(parseToolCall("new_section", undefined)).toEqual({ ok: true, command: { type: "new_section" } });
+  expect(parseToolCall("clear_board", undefined).ok).toBe(false);
 });

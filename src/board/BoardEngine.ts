@@ -22,6 +22,8 @@ const CANCEL = Symbol("annulé");
 const CANCELLED: ApplyResult = { ok: false, error: "annulé (interruption)" };
 const MARK_LABEL = { circle: "entouré", underline: "souligné", arrow: "pointé" } as const;
 const boardId = (e: El): string | undefined => e.customData?.boardId;
+/** Id d'un élément d'un exercice précédent (archivé par new_section). */
+const ARCHIVED = /^p\d+:/;
 const clampMs = (ms: number) => Math.max(300, Math.min(2500, ms));
 
 function summarize(cmd: BlockCommand): string {
@@ -60,6 +62,7 @@ export class BoardEngine {
   private layout: Layout;
   private animator: Animator;
   private registry = new Map<string, BoardItem>();
+  private part = 0;
   private listeners = new Set<(items: BoardItem[]) => void>();
   private chain: Promise<unknown> = Promise.resolve();
   private epoch = 0;
@@ -108,7 +111,7 @@ export class BoardEngine {
 
   private async run(cmd: BoardCommand, epoch: number): Promise<ApplyResult> {
     try {
-      if (cmd.type === "clear_board") this.clear();
+      if (cmd.type === "new_section") this.newSection();
       else if (cmd.type === "highlight") return await this.highlight(cmd, epoch);
       else await this.block(cmd, cmd.id, epoch);
       return { ok: true };
@@ -189,11 +192,29 @@ export class BoardEngine {
     return [...this.deps.api.getSceneElements()] as unknown as El[];
   }
 
-  private clear() {
+  /**
+   * Nouvel exercice : rien n'est effacé. Les éléments en cours sont archivés sous p<n>:<id>
+   * (toujours désignables), et la suite s'écrit dans une nouvelle colonne.
+   */
+  private newSection() {
+    const current = [...this.registry.keys()].filter((id) => !ARCHIVED.test(id));
+    if (current.length === 0) return;
     this.animator.finishAll();
-    this.layout.reset();
-    this.registry.clear();
-    this.deps.api.updateScene({ elements: [], captureUpdate: "NEVER" as any });
+    this.part++;
+    const names = new Map(current.map((id) => [id, `p${this.part}:${id}`]));
+    this.registry = new Map([...this.registry].map(([id, item]) => {
+      const to = names.get(id) ?? id;
+      return [to, { ...item, id: to }];
+    }));
+    const renamed = this.scene().map((e) => {
+      const b = boardId(e);
+      const base = b?.replace(/-hl$/, "");
+      const to = base && names.get(base);
+      return to ? ({ ...e, version: e.version + 1, customData: { ...e.customData, boardId: b!.endsWith("-hl") ? `${to}-hl` : to } } as El) : e;
+    });
+    this.deps.api.updateScene({ elements: renamed as unknown as ExcalidrawElement[], captureUpdate: "NEVER" as any });
+    this.layout.rename(names);
+    this.layout.newColumn();
   }
 
   private emit() {

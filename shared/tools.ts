@@ -42,7 +42,7 @@ export const TOOL_DECLARATIONS: FunctionDeclaration[] = [
     kind: { type: Type.STRING, enum: ["circle", "underline", "arrow"], description: "Type de marquage (circle par défaut)." },
     note: str("Courte annotation facultative."),
   }, ["target_id"]),
-  tool("clear_board", "Efface tout le tableau (nouvel exercice).", {}, []),
+  tool("new_section", "Nouvel exercice ou nouvelle partie : rien n'est effacé, la suite s'écrit dans une nouvelle colonne. Les éléments précédents restent au tableau, renommés p1:<id>, p2:<id>…", {}, []),
 ];
 
 type Parsed = { ok: true; command: BoardCommand } | { ok: false; error: string };
@@ -90,8 +90,8 @@ export function parseToolCall(name: string, rawArgs: unknown): Parsed {
           ...(note ? { note } : {}),
         });
       }
-      case "clear_board":
-        return ok({ type: "clear_board" });
+      case "new_section":
+        return ok({ type: "new_section" });
       default:
         return { ok: false, error: `outil inconnu : ${name}` };
     }

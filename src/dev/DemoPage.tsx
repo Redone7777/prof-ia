@@ -13,7 +13,7 @@ export function DemoPage() {
 
   const play = async () => {
     if (!engine) return;
-    await engine.apply({ type: "clear_board" });
+    await engine.apply({ type: "new_section" });
     for (const cmd of DEMO_COMMANDS) {
       const r = await engine.apply(cmd);
       setLog((l) => [...l, `${cmd.type} → ${r.ok ? "ok" : r.error}`]);

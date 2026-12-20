@@ -11,6 +11,8 @@ import { toJpegBase64 } from "./image.ts";
 import { SessionSlot } from "./sessionSlot.ts";
 import { checkCommand } from "./toolGate.ts";
 import { initialTranscript, transcriptReducer } from "./transcript.ts";
+import { buildResumeContext } from "./resume.ts";
+import { friendlyError } from "../live/errors.ts";
 
 export type { ChatMessage } from "./transcript.ts";
 
@@ -31,13 +33,15 @@ function trace(player: AudioPlayer | null, what: string, detail = "") {
 type Capture = Awaited<ReturnType<typeof startCapture>>;
 
 function commandId(cmd: BoardCommand): string {
-  return cmd.type === "highlight" ? `${cmd.targetId} (marquage)` : cmd.type === "clear_board" ? "effacement" : cmd.id;
+  return cmd.type === "highlight" ? `${cmd.targetId} (marquage)` : cmd.type === "new_section" ? "nouvelle partie" : cmd.id;
 }
 
 /** Relie Gemini Live, l'audio, la file de synchro et le tableau. */
 export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: number } = {}) {
   const [status, setStatus] = useState<TutorStatus>("idle");
   const [transcript, dispatch] = useReducer(transcriptReducer, initialTranscript);
+  const messagesRef = useRef(transcript.messages);
+  messagesRef.current = transcript.messages;
   const [latencyMs, setLatencyMs] = useState<number | null>(null);
   const [micOn, setMicOn] = useState(false);
   const [boardItems, setBoardItems] = useState<BoardItem[]>([]);
@@ -134,7 +138,7 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
         s.queue?.clear();
         s.pendingIds = [];
         engineRef.current?.cancelPending();
-        setError(e.type === "closed" ? e.reason : e.message);
+        setError(friendlyError(e.type === "closed" ? e.reason : e.message));
         setStatus("error");
         s.statusShown = "error";
         break;
@@ -166,12 +170,15 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
           if (s.slot.isCurrent(gen)) handleEvent(e);
         });
         if (!s.slot.attach(gen, session)) return null;
+        // Nouvelle session après une coupure : Gemini ne se souvient de rien, on lui redonne la séance.
+        const resume = buildResumeContext(messagesRef.current, boardSummary().tableau);
+        if (resume) session.sendContext(resume);
         s.connected = true;
         setStatus("listening");
         s.statusShown = "listening";
         return session;
       } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
+        setError(friendlyError(err instanceof Error ? err.message : String(err)));
         setStatus("error");
         s.statusShown = "error";
         return null;
@@ -180,7 +187,7 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
       }
     })();
     return s.opening;
-  }, [handleEvent, opts.syncOffsetMs]);
+  }, [handleEvent, boardSummary, opts.syncOffsetMs]);
 
   // Boucle d'affichage : exécute les dessins arrivés à échéance et met à jour l'état.
   useEffect(() => {

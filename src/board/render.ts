@@ -14,7 +14,7 @@ const STEP_SIZE = 28;
 const STEP_INDENT = 44;
 
 export type Skeleton = Record<string, any> & { type: string };
-export type BlockCommand = Exclude<BoardCommand, { type: "highlight" | "clear_board" }>;
+export type BlockCommand = Exclude<BoardCommand, { type: "highlight" | "new_section" }>;
 
 export interface RenderContext {
   measure: (s: string, fontSize: number) => number;

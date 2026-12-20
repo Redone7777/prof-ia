@@ -33,9 +33,19 @@ export class Layout {
     return b && { ...b };
   }
 
-  reset(): void {
-    this.columns = [];
-    this.boxes.clear();
+  /** Le prochain bloc commencera une nouvelle colonne (si la colonne courante n'est pas vide). */
+  newColumn(): void {
+    const last = this.columns[this.columns.length - 1];
+    if (last && last.length > 0) this.columns.push([]);
+  }
+
+  /** Renomme des blocs (ancien id → nouveau) sans les déplacer. */
+  rename(names: Map<string, string>): void {
+    for (const column of this.columns) column.forEach((id, i) => { if (names.has(id)) column[i] = names.get(id)!; });
+    for (const [from, to] of names) {
+      const b = this.boxes.get(from);
+      if (b) { this.boxes.delete(from); this.boxes.set(to, b); }
+    }
   }
 
   place(id: string, size: { width: number; height: number }): { box: Box; moved: Record<string, Box> } {

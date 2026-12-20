@@ -52,14 +52,6 @@ test("largeur bornée à la colonne", () => {
   expect(new Layout().place("a", { width: 900, height: 10 }).box.width).toBe(560);
 });
 
-test("reset vide le tableau", () => {
-  const l = new Layout();
-  l.place("a", { width: 10, height: 10 });
-  l.reset();
-  expect(l.get("a")).toBeUndefined();
-  expect(l.place("b", { width: 10, height: 10 }).box).toMatchObject({ x: 40, y: 40 });
-});
-
 test("insertAfter place le bloc juste sous sa cible et décale les suivants", () => {
   const l = new Layout();
   l.place("a", { width: 100, height: 50 });
@@ -74,4 +66,23 @@ test("insertAfter sur un id existant le redimensionne sur place", () => {
   l.place("a", { width: 100, height: 50 });
   l.insertAfter("a", "n", { width: 100, height: 30 });
   expect(l.insertAfter("a", "n", { width: 100, height: 60 }).box.y).toBe(118);
+});
+test("newColumn : le bloc suivant commence une nouvelle colonne", () => {
+  const l = new Layout();
+  l.place("a", { width: 100, height: 50 });
+  l.newColumn();
+  expect(l.place("b", { width: 100, height: 50 }).box).toEqual({ x: 40 + 560 + 80, y: 40, width: 100, height: 50 });
+});
+test("newColumn sur une colonne vide ne crée pas de colonne vide", () => {
+  const l = new Layout();
+  l.newColumn();
+  expect(l.place("a", { width: 100, height: 50 }).box.x).toBe(40);
+});
+test("rename : un bloc renommé garde sa place et sert encore d'ancre", () => {
+  const l = new Layout();
+  l.place("a", { width: 100, height: 50 });
+  l.rename(new Map([["a", "p1:a"]]));
+  expect(l.get("a")).toBeUndefined();
+  expect(l.get("p1:a")).toEqual({ x: 40, y: 40, width: 100, height: 50 });
+  expect(l.insertAfter("p1:a", "n", { width: 10, height: 10 }).box.y).toBe(40 + 50 + 28);
 });

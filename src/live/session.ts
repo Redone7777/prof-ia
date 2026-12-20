@@ -72,6 +72,11 @@ export class LiveSession {
     this.session.sendRealtimeInput({ text });
   }
 
+  /** Contexte sans demande de réponse (reprise de séance). */
+  sendContext(text: string): void {
+    this.session.sendClientContent({ turns: [{ role: "user", parts: [{ text }] }], turnComplete: false });
+  }
+
   sendImage(jpegB64: string): void {
     this.session.sendRealtimeInput({ video: { data: jpegB64, mimeType: "image/jpeg" } });
   }

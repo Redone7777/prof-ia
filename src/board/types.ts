@@ -5,7 +5,7 @@ export type BoardCommand =
   | { type: "write_code"; id: string; code: string; language: string }
   | { type: "draw_diagram"; id: string; mermaid: string }
   | { type: "highlight"; targetId: string; kind: "circle" | "underline" | "arrow"; note?: string }
-  | { type: "clear_board" };
+  | { type: "new_section" };
 
 export interface Box {
   x: number;
