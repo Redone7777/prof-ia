@@ -23,7 +23,7 @@ test("draw_diagram réduit un schéma trop large à la colonne", async () => {
     { type: "rectangle", x: 100, y: 50, width: 400, height: 60 },
     { type: "rectangle", x: 900, y: 50, width: 320, height: 60 },
   ] as any[] }) };
-  const r = await renderCommand({ type: "draw_diagram", id: "g", mermaid: "graph LR; A-->B" }, wide);
+  const r = await renderCommand({ type: "draw_diagram", id: "g", direction: "LR", nodes: [{ id: "a", label: "A", shape: "box" }], edges: [] }, wide);
   expect(r.size.width).toBeLessThanOrEqual(560);
   expect(Math.min(...r.elements.map((e: any) => e.x))).toBe(0);
 });
@@ -86,4 +86,10 @@ test("une étape avec une vraie formule (fraction) reste rendue en formule", asy
 test("l'étape \\diamondsuit vue en vrai reste écrite à la main, comme les autres", async () => {
   const r = await renderCommand({ type: "write_step", id: "s", number: 2, text: "$\\diamondsuit p$ : $p$ vrai un jour (futur)" }, ctx);
   expect(r.elements.some((e: any) => e.type === "image")).toBe(false);
+});
+test("étape et texte écrits à la main : ∞ et ≠ remplacés par leurs sosies lisibles", async () => {
+  const step = await renderCommand({ type: "write_step", id: "s", number: 1, text: "$L_1 \\implies L_0$ : $\\infty \\neq 0$" }, ctx);
+  expect(step.elements.map((e: any) => e.text).join(" ")).toContain("ꝏ ≭ 0");
+  const note = await renderCommand({ type: "write_text", id: "n", text: "x → +∞", style: "note" }, ctx);
+  expect((note.elements[0] as any).text).toBe("x → +ꝏ");
 });

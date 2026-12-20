@@ -47,3 +47,9 @@ test("vérificateur : un code de plus de 20 lignes est refusé", () => {
   expect(checkCommand({ type: "write_code", id: "c", code: "x\n".repeat(21).trim(), language: "python" }, new Set())).toMatch(/trop long/);
   expect(checkCommand({ type: "write_code", id: "c", code: "x\n".repeat(20).trim(), language: "python" }, new Set())).toBeNull();
 });
+test("schéma : étiquette trop longue ou TeX resté brut → refus expliqué", () => {
+  const d = (label: string) => checkCommand({ type: "draw_diagram", id: "g", direction: "LR", nodes: [{ id: "a", label, shape: "box" }], edges: [] }, new Set());
+  expect(d("Place P1")).toBeNull();
+  expect(d("x".repeat(41))).toMatch(/trop longue/);
+  expect(d("$\\frac{a}{b}$")).toMatch(/TeX/);
+});

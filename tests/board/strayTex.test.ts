@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { fixStrayTex } from "../../src/board/strayTex.ts";
+import { fixStrayTex, boardGlyphs } from "../../src/board/strayTex.ts";
 
 test("TeX écrit sans $ : converti en symboles manuscrits", () => {
   expect(fixStrayTex("Temps linéaire : t_0 \\rightarrow t_1 \\rightarrow t_2 \\rightarrow \\dots"))
@@ -34,4 +34,8 @@ test("symboles LTL et courants écrits à la main (dont \\diamondsuit vu en vrai
   expect(toHandwritten("$p \\mathcal{U} q$")).toBe("p U q");
   expect(toHandwritten("$\\bigwedge_i p_i \\Longrightarrow q$")).toBe("⋀ᵢ pᵢ ⟹ q");
   expect(toHandwritten("$a \\cong b, x \\mapsto y, \\langle s \\rangle, \\bullet$")).toBe("a ≅ b, x ↦ y, ⟨ s ⟩, •");
+});
+test("sosies des symboles que la police du tableau dessine mal (∞ → °, ≠ → tiret, √ → Ã…)", () => {
+  expect(boardGlyphs("x ≠ 0, ∞, √2, ∫ f, a ↔ b")).toBe("x ≭ 0, ꝏ, ⎷2, ʃ f, a ⟷ b");
+  expect(boardGlyphs("x → +∞ ⇔ ok")).toBe("x → +ꝏ ⇔ ok");
 });

@@ -4,7 +4,7 @@ import { splitTex } from "../board/render.ts";
 import type { BoardCommand } from "../board/types.ts";
 
 /** Longueurs maximales au tableau : au-delà, ce n'est plus « l'essentiel visuel ». */
-export const LIMITS = { step: 120, note: 120, title: 70, keyword: 50, codeLines: 20 } as const;
+export const LIMITS = { step: 120, note: 120, title: 70, keyword: 50, codeLines: 20, diagramLabel: 40 } as const;
 
 function texError(latex: string): string | null {
   try {
@@ -36,6 +36,17 @@ function plainTextError(what: string, text: string, max: number): string | null 
   return tooLong(what, shown, max);
 }
 
+/** Étiquette de schéma : du texte écrit à la main, court, sans formule. */
+function diagramLabelError(where: string, label: string): string | null {
+  const shown = stepText(label);
+  const raw = shown.match(/\$[^$]+\$|\\[a-zA-Z]+/);
+  if (raw) return `schéma, ${where} : TeX impossible dans un schéma (${raw[0]}). Écris-le en symboles Unicode simples (□, ◇, →, ≤, x², x₁…).`;
+  const n = [...shown].length;
+  return n > LIMITS.diagramLabel
+    ? `schéma, ${where} : étiquette trop longue (${n} caractères, max ${LIMITS.diagramLabel}). Quelques mots suffisent, le reste se dit à l'oral.`
+    : null;
+}
+
 const STYLE_NAME = { title: "titre", keyword: "mot-clé", note: "note" } as const;
 
 /**
@@ -63,6 +74,17 @@ export function checkCommand(cmd: BoardCommand, known: Set<string>): string | nu
       return lines > LIMITS.codeLines
         ? `code trop long (${lines} lignes, max ${LIMITS.codeLines}) : montre seulement le passage utile.`
         : null;
+    }
+    case "draw_diagram": {
+      for (const n of cmd.nodes) {
+        const err = diagramLabelError(`nœud « ${n.id} »`, n.label);
+        if (err) return err;
+      }
+      for (const e of cmd.edges) {
+        const err = e.label ? diagramLabelError(`flèche ${e.from} → ${e.to}`, e.label) : null;
+        if (err) return err;
+      }
+      return null;
     }
     default:
       return null;

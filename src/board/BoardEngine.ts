@@ -42,7 +42,7 @@ function summarize(cmd: BlockCommand): string {
     case "write_formula": return cut(`formule : ${cmd.latex}`);
     case "write_text": return cut(`${cmd.style === "keyword" ? "mot-clé" : cmd.style === "title" ? "titre" : "note"} : ${cmd.text}`);
     case "write_code": return `code ${cmd.language}`;
-    case "draw_diagram": return "schéma";
+    case "draw_diagram": return cut(`schéma : ${cmd.nodes.map((n) => n.label).join(", ")}`);
   }
 }
 

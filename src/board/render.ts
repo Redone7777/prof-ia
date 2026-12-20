@@ -1,4 +1,5 @@
-import { stepText, toHandwritten } from "./strayTex.ts";
+import { boardGlyphs, stepText, toHandwritten } from "./strayTex.ts";
+import { toMermaid } from "./schema.ts";
 import type { ExcalidrawElementSkeleton } from "@excalidraw/excalidraw/data/transform";
 import type { BinaryFileData } from "@excalidraw/excalidraw/types";
 import { texToSvg } from "./math.ts";
@@ -57,7 +58,7 @@ function svgImage(latex: string, x: number, y: number, maxWidth: number): { elem
 }
 
 function textBlock(text: string, x: number, y: number, fontSize: number, maxWidth: number, ctx: RenderContext, extra: Record<string, unknown> = {}) {
-  const lines = wrapText(text, maxWidth, (s) => ctx.measure(s, fontSize));
+  const lines = wrapText(boardGlyphs(text), maxWidth, (s) => ctx.measure(s, fontSize));
   const width = Math.min(maxWidth, Math.max(...lines.map((l) => ctx.measure(l, fontSize)), 1));
   const height = Math.ceil(lines.length * fontSize * LINE_HEIGHT);
   const element = {
@@ -124,7 +125,7 @@ export async function renderCommand(cmd: BlockCommand, ctx: RenderContext): Prom
       ], [], width, height);
     }
     case "draw_diagram": {
-      const parsed = await ctx.parseMermaid(cmd.mermaid);
+      const parsed = await ctx.parseMermaid(toMermaid(cmd));
       return normalizeDiagram(parsed.elements as Skeleton[], Object.values(parsed.files ?? {}), W);
     }
   }

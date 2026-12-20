@@ -101,3 +101,13 @@ export function toHandwritten(text: string): string {
 export function stepText(text: string): string {
   return toHandwritten(fixStrayTex(text));
 }
+
+/**
+ * Symboles que la police du tableau (Excalifont, puis sa police de secours) dessine mal :
+ * ∞ et ∫ deviennent « ° », ≠ un tiret, √ « Ã », ↔ un emoji. Remplacés à l'affichage par un sosie lisible.
+ */
+const LOOKALIKE: Record<string, string> = { "∞": "ꝏ", "≠": "≭", "√": "⎷", "∫": "ʃ", "↔": "⟷", "↕": "↕\uFE0E" };
+
+export function boardGlyphs(text: string): string {
+  return text.replace(/[∞≠√∫↔↕]/gu, (c) => LOOKALIKE[c]);
+}

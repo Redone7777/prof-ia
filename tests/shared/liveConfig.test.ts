@@ -35,3 +35,8 @@ test("le prompt fait aller au bout de l'explication et finir par une seule quest
   expect(SYSTEM_PROMPT).toMatch(/Termine toujours ton tour par une question/);
   expect(SYSTEM_PROMPT).not.toMatch(/pose-lui parfois|Pose parfois une petite question/);
 });
+test("le prompt pousse à dessiner un schéma, et à ne jamais l'annoncer sans appeler l'outil", () => {
+  expect(SYSTEM_PROMPT).toMatch(/réseau de Petri/i);
+  expect(SYSTEM_PROMPT).toMatch(/Ne dis jamais « je te dessine »/);
+  expect(SYSTEM_PROMPT).not.toMatch(/Mermaid/);
+});
