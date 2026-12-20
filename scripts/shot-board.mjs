@@ -42,6 +42,13 @@ const BOARDS = {
     ["write_text", { id: "n", text: "idx_user : raccourci vers email", style: "note", color: "green" }],
     ["highlight", { target_id: "c", kind: "marker" }],
   ],
+  largeurs: [
+    ["write_code", { id: "c1", code: 'let x = "hello" in x^x', language: "ocaml" }],
+    ["write_step", { id: "s1", number: 1, text: 'Ambiguïté : let x = "hello" in (x^x)  ou  (let x = "hello" in x)^x ?' }],
+    ["write_text", { id: "k", text: "Priorité : concaténation (^) > let ... in", style: "keyword", color: "green" }],
+    ["write_code", { id: "c2", code: 'fun (f : Str -> Num) => f "test"', language: "ocaml" }],
+    ["write_step", { id: "s2", number: 2, text: "Le corps du let contient toute la suite : l'opérateur ^ est donc calculé avant, car il est plus prioritaire (sauf avec des parenthèses)" }],
+  ],
   schemas: [
     ["draw_diagram", { id: "petri", nodes: [{ id: "p1", label: "P1 ●", shape: "circle" }, { id: "t", label: "T1" }, { id: "p2", label: "P2", shape: "circle" }], edges: [{ from: "p1", to: "t" }, { from: "t", to: "p2" }] }],
     ["draw_diagram", { id: "auto", color: "purple", nodes: [{ id: "q0", label: "q0", shape: "circle" }, { id: "q1", label: "q1 (final)", shape: "double_circle" }], edges: [{ from: "q0", to: "q1", label: "a" }, { from: "q1", to: "q1", label: "b" }] }],
@@ -83,6 +90,13 @@ try {
       const r = await page.evaluate((c) => window.__engine.apply(c), parsed.command);
       if (!r.ok) fail(`${name}/${tool} : ${r.error}`);
     }
+    // Aucun texte ne dépasse de son cadre (code, mot-clé), avec les vraies polices.
+    const over = await page.evaluate(() => {
+      const els = window.__engine.snapshot().elements.filter((e) => !e.isDeleted);
+      return els.filter((t) => t.type === "text" && els.some((f) => f.type === "rectangle" && f.strokeColor !== "transparent" && !t.containerId && f.customData?.boardId === t.customData?.boardId
+        && t.x >= f.x && t.x < f.x + f.width && t.y >= f.y && t.y < f.y + f.height && t.x + t.width > f.x + f.width)).map((t) => t.text);
+    });
+    for (const t of over) fail(`${name} : texte hors de son cadre : ${t}`);
     await page.locator(".excalidraw").first().focus(); // sinon le raccourci est ignoré
     if (saved) {
       await page.setViewportSize({ width: 1500, height: 2400 });

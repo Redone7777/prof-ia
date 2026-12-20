@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { renderCommand, renderHighlight, splitTex, PEN, MARKER, ACCENT } from "../../src/board/render.ts";
+import { renderCommand, renderHighlight, splitTex, FONT, PEN, MARKER, ACCENT } from "../../src/board/render.ts";
 
 const ctx = { measure: (s: string, size: number) => s.length * size * 0.5, columnWidth: 560, parseMermaid: async () => ({ elements: [] }) };
 
@@ -172,4 +172,23 @@ test("un arbre syntaxique large tient dans la colonne et annonce sa vraie largeu
   const right = Math.max(...r.elements.map(rightEdge));
   expect(right).toBeLessThanOrEqual(ctx.columnWidth + 0.5);
   expect(r.size.width).toBeGreaterThanOrEqual(Math.floor(right));
+});
+const texts = (r: { elements: any[] }) => r.elements.filter((e) => e.type === "text");
+test("une étape un peu trop longue rétrécit pour rester sur une ligne", async () => {
+  const r = await renderCommand({ type: "write_step", id: "s", number: 1, text: "a".repeat(20) + " " + "b".repeat(22) }, ctx); // 602 px à 28
+  const t = texts(r).at(-1)!;
+  expect(t.text).not.toContain("\n");
+  expect(t.fontSize).toBeLessThan(28);
+  expect(t.fontSize).toBeGreaterThanOrEqual(20);
+  expect(r.size.width).toBeLessThanOrEqual(560);
+});
+test("une étape courte garde sa taille ; une étape vraiment longue aussi, sur plusieurs lignes", async () => {
+  for (const text of ["court", "mot ".repeat(40).trim()]) {
+    expect(texts(await renderCommand({ type: "write_step", id: "s", number: 1, text }, ctx)).at(-1)!.fontSize).toBe(28);
+  }
+});
+test("le cadre du code est mesuré avec la police du code", async () => {
+  const measure = (s: string, size: number, font?: number) => s.length * size * (font === FONT.ComicShanns ? 0.55 : 0.4);
+  const r = await renderCommand({ type: "write_code", id: "c", code: 'let x = "hello" in x^x', language: "ocaml" }, { ...ctx, measure });
+  expect((r.elements[0] as any).width).toBeCloseTo(22 * 18 * 0.55 + 28, 3);
 });

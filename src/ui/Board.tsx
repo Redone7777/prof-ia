@@ -6,9 +6,9 @@ import { BoardEngine } from "../board/BoardEngine.ts";
 import { FONT } from "../board/render.ts";
 
 let measureCtx: CanvasRenderingContext2D | null = null;
-function measure(s: string, fontSize: number): number {
+function measure(s: string, fontSize: number, font: number = FONT.Excalifont): number {
   measureCtx ??= document.createElement("canvas").getContext("2d")!;
-  measureCtx.font = `${fontSize}px Excalifont, Xiaolai, sans-serif`;
+  measureCtx.font = `${fontSize}px ${font === FONT.ComicShanns ? '"Comic Shanns"' : "Excalifont"}, Xiaolai, sans-serif`;
   return measureCtx.measureText(s).width;
 }
 

@@ -5,7 +5,7 @@ import { layoutTree } from "./tree.ts";
 import type { ExcalidrawElementSkeleton } from "@excalidraw/excalidraw/data/transform";
 import type { BinaryFileData } from "@excalidraw/excalidraw/types";
 import { texToSvg } from "./math.ts";
-import { wrapText } from "./text.ts";
+import { wrapNicely, wrapText } from "./text.ts";
 import type { BoardCommand, Box, MarkKind, PenColor } from "./types.ts";
 
 /** Valeurs de FONT_FAMILY d'Excalidraw 0.18 (recopiées pour ne pas charger le paquet hors navigateur). */
@@ -28,7 +28,8 @@ export type Skeleton = Record<string, any> & { type: string };
 export type BlockCommand = Exclude<BoardCommand, { type: "highlight" | "new_section" }>;
 
 export interface RenderContext {
-  measure: (s: string, fontSize: number) => number;
+  /** Largeur d'un texte ; `font` : valeur de FONT, Excalifont par défaut. */
+  measure: (s: string, fontSize: number, font?: number) => number;
   columnWidth: number;
   parseMermaid: (definition: string) => Promise<{ elements: ExcalidrawElementSkeleton[]; files?: Record<string, BinaryFileData> }>;
 }
@@ -68,8 +69,19 @@ function svgImage(latex: string, x: number, y: number, maxWidth: number, color =
   };
 }
 
-function textBlock(text: string, x: number, y: number, fontSize: number, maxWidth: number, ctx: RenderContext, extra: Record<string, unknown> = {}) {
-  const lines = wrapText(boardGlyphs(text), maxWidth, (s) => ctx.measure(s, fontSize));
+/** Un texte peut rétrécir jusqu'à cette part de sa taille pour éviter une coupure. */
+const MIN_SHRINK = 0.72;
+
+/** Plus grande taille (entière) qui évite de couper le texte ; la taille normale s'il faut le couper de toute façon. */
+function fitSize(lines: string[], size: number, maxWidth: number, measure: (s: string, size: number) => number): number {
+  for (let s = size; s >= size * MIN_SHRINK; s--) if (lines.every((l) => measure(l, s) <= maxWidth)) return s;
+  return size;
+}
+
+function textBlock(raw: string, x: number, y: number, size: number, maxWidth: number, ctx: RenderContext, extra: Record<string, unknown> = {}) {
+  const text = boardGlyphs(raw);
+  const fontSize = fitSize(text.split("\n"), size, maxWidth, ctx.measure);
+  const lines = wrapNicely(text, maxWidth, (s) => ctx.measure(s, fontSize));
   const width = Math.min(maxWidth, Math.max(...lines.map((l) => ctx.measure(l, fontSize)), 1));
   const height = Math.ceil(lines.length * fontSize * LINE_HEIGHT);
   const element = {
@@ -104,6 +116,8 @@ export async function renderCommand(cmd: BlockCommand, ctx: RenderContext): Prom
         return result([...badge, img.element], [img.file], STEP_INDENT + img.width, Math.max(34, img.height));
       }
       const t = textBlock(text, STEP_INDENT, 0, STEP_SIZE, W - STEP_INDENT, ctx, { strokeColor: ink });
+      const oneLine = STEP_SIZE * LINE_HEIGHT;
+      if (t.height < oneLine) t.element.y = (oneLine - t.height) / 2; // texte rétréci : centré sur le numéro
       return result([...badge, t.element], [], STEP_INDENT + t.width, Math.max(34, t.height));
     }
     case "write_formula": {
@@ -127,9 +141,11 @@ export async function renderCommand(cmd: BlockCommand, ctx: RenderContext): Prom
     }
     case "write_code": {
       const pad = 14;
-      const size = 18;
-      const lines = cmd.code.split("\n").flatMap((l) => wrapText(l, W - 2 * pad, (s) => ctx.measure(s, size)));
-      const width = Math.min(W, Math.max(...lines.map((l) => ctx.measure(l, size)), 40) + 2 * pad);
+      const measure = (s: string, fontSize: number) => ctx.measure(s, fontSize, FONT.ComicShanns);
+      const source = cmd.code.split("\n");
+      const size = fitSize(source, 18, W - 2 * pad, measure);
+      const lines = source.flatMap((l) => wrapText(l, W - 2 * pad, (s) => measure(s, size)));
+      const width = Math.min(W, Math.max(...lines.map((l) => measure(l, size)), 40) + 2 * pad);
       const height = Math.ceil(lines.length * size * LINE_HEIGHT) + 2 * pad;
       return result([
         { type: "rectangle", x: 0, y: 0, width, height, backgroundColor: "#f1f3f5", fillStyle: "solid", strokeColor: "#ced4da", roundness: { type: 3 } } as Skeleton,

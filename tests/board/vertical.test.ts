@@ -40,3 +40,8 @@ test("liste d'éléments perdue : reconstruite depuis les dessins, sans réutili
 test("tableau vierge", () => {
   expect(toVertical({ elements: [], files: {}, items: [], part: 0, layout: { columns: [], boxes: {} } } as any).layout.order).toEqual([]);
 });
+test("séance enregistrée avec un cadre de code trop petit : il est élargi", () => {
+  const snap = { elements: [el("cadre", "c", 40, 40, { width: 163 }), el("code", "c", 54, 54, { type: "text", fontFamily: 8, width: 218 }), el("autre", "d", 40, 120)], files: {}, part: 0, items: [], layout: { order: [], boxes: {} } };
+  const widths = Object.fromEntries((toVertical(snap as any).elements as any[]).map((e) => [e.id, e.width]));
+  expect(widths).toEqual({ cadre: 246, code: 218, autre: 100 });
+});

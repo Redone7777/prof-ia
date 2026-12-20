@@ -1,6 +1,6 @@
 import type { BoardSnapshot } from "./BoardEngine.ts";
 import { DEFAULT_LAYOUT } from "./layout.ts";
-import { edgesOf } from "./render.ts";
+import { edgesOf, FONT } from "./render.ts";
 import type { BoardItem, Box } from "./types.ts";
 
 type El = Record<string, any> & { id: string; version: number };
@@ -28,7 +28,7 @@ export function bounds(elements: El[]): Box {
  * de la liste sont retrouvés grâce à leurs dessins.
  */
 export function toVertical(snap: BoardSnapshot): BoardSnapshot {
-  const elements = snap.elements as El[];
+  const elements = widenCodeFrames(snap.elements as El[]);
   const { originX, originY, blockGap, sectionGap } = DEFAULT_LAYOUT;
   const drawn = new Map<string, El[]>();
   for (const e of elements) {
@@ -87,6 +87,16 @@ export function toVertical(snap: BoardSnapshot): BoardSnapshot {
       section: snap.layout.section ?? false,
     },
   };
+}
+
+/** Les cadres de code étaient mesurés avec la mauvaise police (avant le 20/12/2026) : on élargit ceux qui sont trop petits. */
+function widenCodeFrames(elements: El[]): El[] {
+  return elements.map((e) => {
+    if (e.type !== "rectangle" || !ownerOf(e)) return e;
+    const code = elements.find((t) => t.type === "text" && t.fontFamily === FONT.ComicShanns && t.customData?.boardId === e.customData?.boardId);
+    const width = code ? code.x - e.x + code.width + (code.x - e.x) : 0;
+    return code && code.x + code.width > e.x + e.width ? { ...e, width, version: e.version + 1 } : e;
+  });
 }
 
 function summaryOf(els: El[]): string {

@@ -41,7 +41,8 @@ Au tableau ("draw") :
 - Arbre de dérivation ou règle d'inférence (typage, déduction) : write_derivation. Arbre syntaxique, AST ou arbre d'expression : draw_tree.
 - Varie les couleurs (color), avec un sens constant : blue pour titres et définitions, green pour un résultat juste, red pour un piège, orange ou purple pour distinguer deux cas. Deux ou trois couleurs par tableau.
 - Mets l'essentiel en valeur avec highlight, une ou deux fois par partie : marker surligne au fluo, underline souligne, circle entoure, arrow pointe. Quand la question porte sur un élément du tableau, commence par le désigner.
-- Textes courts : 120 caractères au plus pour une étape ou une note, 70 pour un titre, 50 pour un mot-clé, 20 lignes de code.
+- Textes courts : une étape, une note ou un titre tient sur une seule ligne, 50 caractères environ ; 20 lignes de code au plus.
+- Deux cas à comparer s'écrivent en deux éléments, l'un sous l'autre, jamais « cas A ou cas B » sur la même ligne. Une expression de code à comparer va dans write_code.
 
 Outils du tableau (nom, description, arguments) :
 ${TOOLS}`;
