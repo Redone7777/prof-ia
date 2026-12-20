@@ -1,4 +1,5 @@
-// Essai réel (consomme du quota Gemini) : node scripts/e2e-reel.mjs <dossier captures> "question" ["question suivante"…]
+// Essai réel (consomme du quota Gemini) : node scripts/e2e-reel.mjs <dossier captures> [--arreter] "question" ["question suivante"…]
+// --arreter : à la dernière question, clique sur Arrêter en pleine phrase, une fois un schéma dessiné.
 // Serveurs à part : les clés sont lues sans être modifiées ni affichées, les séances vont dans un dossier temporaire.
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -11,7 +12,8 @@ import { createApp } from "../server/app.ts";
 import { KeyRing } from "../server/keyring.ts";
 import { seanceStore } from "../server/seances.ts";
 
-const [out = ".", ...questions] = process.argv.slice(2);
+const stopLast = process.argv.includes("--arreter");
+const [out = ".", ...questions] = process.argv.slice(2).filter((a) => a !== "--arreter");
 if (questions.length === 0) throw new Error("donne au moins une question");
 const MAX_MS = 180_000;
 
@@ -45,11 +47,24 @@ try {
     // Fin de la leçon : le prof est revenu à l'écoute après avoir reçu des temps, ou une erreur est affichée.
     const end = Date.now() + MAX_MS;
     let quiet = 0;
+    let stopped = !(stopLast && i === questions.length - 1);
     while (Date.now() < end && quiet < 4) {
       await page.waitForTimeout(500);
       const status = await page.getByTestId("status").getAttribute("data-status");
       const fresh = (await log()).slice(before);
       if (status === "error") break;
+      if (!stopped && status === "explaining" && fresh.some((e) => e.what === "draw" && /^draw_/.test(e.detail))) {
+        stopped = true;
+        await page.waitForTimeout(1500); // en pleine phrase
+        await page.getByRole("button", { name: /^Arrêter/ }).click();
+        const from = Date.now();
+        await page.waitForFunction(() => document.querySelector('[data-testid="status"]').dataset.status === "listening", null, { timeout: 10_000 }).catch(() => {});
+        const said = (await log()).length;
+        await page.waitForTimeout(9000); // absence d'événement : plus long que le délai de reprise d'une leçon
+        const after = (await log()).slice(said).filter((e) => ["beat", "draw", "think"].includes(e.what));
+        console.log(`ARRÊT : de nouveau à l'écoute après ${((Date.now() - 9000 - from) / 1000).toFixed(1)} s ; ensuite, ${after.length} phrase(s) ou dessin(s)`);
+        break;
+      }
       quiet = status === "listening" && fresh.some((e) => e.what === "beat" || e.what === "lessonError") ? quiet + 1 : 0;
     }
     const fresh = (await log()).slice(before);

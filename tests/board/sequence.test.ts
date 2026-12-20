@@ -44,3 +44,8 @@ test("action interne (de soi à soi) : une boucle à droite de la colonne", () =
   expect(ok.y).toBeGreaterThan(self.y + self.points.at(-1)[1]);
   expect(ok.strokeColor).toBe(PEN.green);
 });
+test("acteurs sans message : les colonnes se posent avant les échanges", () => {
+  const els = draw(CS, []);
+  expect(els.filter((e) => e.label).map((e) => e.label.text)).toEqual(["Client", "Serveur"]);
+  for (const l of els.filter((e) => e.type === "line")) expect(l.height).toBeGreaterThan(15);
+});

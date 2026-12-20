@@ -50,6 +50,22 @@ export class LessonPlayer {
     this.settle();
   }
 
+  /** L'élève arrête le prof : plus rien n'est dit, mais ce qui restait à dire est gardé (`remaining`). */
+  stop(): void {
+    this.cut();
+    this.running = false;
+    this.complete = true;
+  }
+
+  /**
+   * Coupe la phrase qu'on entend ; elle est à redire. À appeler avant de vider le lecteur audio : la voix a
+   * souvent fini de l'envoyer. Si elle l'envoie encore (`busy`), la phrase suivante attendra la fin de son tour.
+   */
+  cut(): void {
+    if (this.speaking || (this.next > 0 && this.deps.voicePlaying())) this.next--;
+    this.speaking = false;
+  }
+
   cancel(): void {
     this.start();
     this.complete = true;

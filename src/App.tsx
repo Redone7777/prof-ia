@@ -60,6 +60,8 @@ function TutorPage() {
           <ControlBar
             status={tutor.status}
             micOn={tutor.micOn}
+            busy={tutor.thinking || tutor.status === "preparing" || tutor.status === "explaining"}
+            onStop={tutor.stop}
             level={tutor.level}
             onToggleMic={() => void tutor.toggleMic()}
             onSendText={(t) => void tutor.sendText(t)}

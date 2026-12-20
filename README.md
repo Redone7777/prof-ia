@@ -38,6 +38,10 @@ Puis ouvrir http://localhost:5173.
 
 Chaque question utilise une requête du cerveau. En gratuit (relevé le 20/12/2026) : 20 par jour et par modèle, 500 pour Flash Lite, voix illimitée.
 
+## Arrêter le prof
+
+Bouton **Arrêter** (ou la touche **Échap**) pendant qu'il réfléchit ou parle, ou dis « arrête » au micro. Dis ensuite « continue » pour qu'il reprenne ce qui restait.
+
 ## Séances et tableau
 
 - Le tableau ne s'efface jamais : tout s'écrit de haut en bas dans une seule bande, comme un webtoon. Un nouvel exercice continue plus bas, et la molette permet de remonter aux précédents.

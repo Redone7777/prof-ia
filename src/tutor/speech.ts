@@ -12,6 +12,8 @@ export function stripPhantomCalls(text: string): string {
 
 /** L'élève a demandé au prof de se taire (« arrête », « stop », « attends »), sans rien demander d'autre. */
 export function asksToStop(text: string): boolean {
-  return /\b(arr[êe]te[sz]?|stop|attends|attendez|pause|tais-toi|chut)\b/i.test(text)
-    && !/\?|\b(pas|comment|pourquoi|explique|reprends|continue|refais|montre|[ée]cris|dessine)\b/i.test(text);
+  // Pas de \b : pour lui, « é » et « ê » ne sont pas des lettres. Une longue phrase est une vraie demande.
+  return /(?<!\p{L})(arr[êe]t(?:e[szr]?|é)|stopp?e?|attends|attendez|pause|tais[- ]toi|taisez[- ]vous|chut|silence|[çc]a suffit)(?!\p{L})/iu.test(text)
+    && !/\?|(?<!\p{L})(pas|comment|pourquoi|quoi|quel(?:le)?s?|quand|explique|reprends|continue|refais|montre|[ée]cris|dessine)(?!\p{L})/iu.test(text)
+    && text.trim().split(/\s+/).length <= 8;
 }

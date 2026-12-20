@@ -213,7 +213,7 @@ function parseSequence(a: Record<string, unknown>): BoardCommand {
   const rawActors = list(a.actors);
   const rawMessages = list(a.messages);
   if (rawActors.length === 0 || rawActors.length > MAX_ACTORS) throw new Invalid(`échanges : il faut de 1 à ${MAX_ACTORS} acteurs dans « actors »`);
-  if (rawMessages.length === 0 || rawMessages.length > MAX_MESSAGES) throw new Invalid(`échanges : il faut de 1 à ${MAX_MESSAGES} messages dans « messages »`);
+  if (rawMessages.length > MAX_MESSAGES) throw new Invalid(`échanges trop longs : ${MAX_MESSAGES} messages au plus, découpe-les en deux schémas`);
   const actors = rawActors.map((r): SequenceActor => ({ id: field(r, "id", "string"), label: field(r, "label", "string"), ...color(r) }));
   const ids = new Set(actors.map((x) => x.id));
   if (ids.size !== actors.length) throw new Invalid("échanges : deux acteurs ont le même id");

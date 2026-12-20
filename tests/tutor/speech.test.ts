@@ -12,3 +12,7 @@ test("les appels d'outils récités (anciennes séances) sont retirés, le reste
   expect(stripPhantomCalls("Puis [write_step(id=\"s1\", number=1)] ensuite")).toBe("Puis ensuite");
   for (const t of ["2 * x * 3 ", "la fonction write_file existe", "On calcule 2 * a puis b * 3, et on appelle ça le produit"]) expect(stripPhantomCalls(t)).toBe(t);
 });
+test("« arrête » sous toutes ses formes, telles que la transcription les écrit", () => {
+  for (const t of ["Arrêter.", "arrête-toi", "Non mais arrête de parler", "stoppe", "Tais toi", "taisez-vous", "Ça suffit", "silence", "Attends attends"]) expect(asksToStop(t), t).toBe(true);
+  for (const t of ["Le problème de l'arrêt c'est quoi", "arrête et écris la formule", "Attends, pourquoi on fait ça", "Quand est-ce que la boucle doit s'arrêter et quelle condition on met dans le while pour ça", "Comment l'arrêter"]) expect(asksToStop(t), t).toBe(false);
+});

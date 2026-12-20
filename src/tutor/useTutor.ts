@@ -120,6 +120,30 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     }
   }, []);
 
+  /** Coupe le son et abandonne les dessins pas encore faits. */
+  const silence = useCallback(() => {
+    const s = r.current;
+    s.player?.flush();
+    s.queue?.clear();
+    s.pendingIds = [];
+    engineRef.current?.cancelPending();
+  }, []);
+
+  /** Arrête le prof net : réflexion, voix et dessins. Il garde ce qu'il lui restait à dire, pour « continue ». */
+  const stop = useCallback(() => {
+    const s = r.current;
+    if (!s.lesson?.active && !s.player?.isPlaying()) return;
+    trace(s.player, "stop");
+    s.thinking?.abort();
+    s.lesson?.stop(); // avant de vider le lecteur : la phrase qu'on entend reste à dire
+    silence();
+    s.heard = "";
+    s.launchedVoice = "";
+    s.awaitingAudio = false;
+    s.interruptedUntil = performance.now() + INTERRUPTED_MS;
+    dispatch({ type: "turnEnd" });
+  }, [silence]);
+
   /** Envoie la question au cerveau et joue sa réponse ; remplace la leçon en cours. */
   const launch = useCallback(async (question: string) => {
     const s = r.current;
@@ -128,7 +152,7 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     const remaining = lesson.remaining();
     s.thinking?.abort();
     if (asksToStop(question)) {
-      lesson.cancel();
+      lesson.stop();
       return;
     }
     const thinking = new AbortController();
@@ -183,15 +207,19 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
           s.lesson?.rewind(); // seule la réaction muette de la voix est coupée
           break;
         }
-        s.player?.flush();
-        s.queue?.clear();
-        s.pendingIds = [];
-        engineRef.current?.cancelPending();
+        silence();
         s.interruptedUntil = performance.now() + INTERRUPTED_MS;
         s.lesson?.interrupted();
         dispatch({ type: "interrupted" });
         break;
       case "inputTranscript":
+        // L'élève parle par-dessus le prof : la voix a souvent fini d'envoyer sa phrase, Gemini ne signale alors rien.
+        if (s.player?.isPlaying()) {
+          s.lesson?.cut();
+          silence();
+          s.interruptedUntil = performance.now() + INTERRUPTED_MS;
+          dispatch({ type: "interrupted" });
+        }
         dispatch({ type: "chunk", role: "user", text: e.text });
         // Transcription en retard : la suite complète la question déjà partie, tant que rien n'a été répondu.
         if (!s.heard && s.launchedVoice && s.lesson?.preparing) s.heard = s.launchedVoice;
@@ -267,6 +295,7 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
   /** Fait lire un texte par la voix et affiche ce texte exact, une seule fois même s'il est redit. */
   const read = useCallback((text: string) => {
     const s = r.current;
+    s.launchedVoice = ""; // la réponse commence : ce que l'élève dira maintenant est une autre demande
     s.slot.current?.sendText(`DIS : ${text}`);
     if (text !== s.lastSaid) dispatch({ type: "chunk", role: "prof", text: ` ${text}` });
     s.lastSaid = text;
@@ -409,6 +438,8 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     const s = r.current;
     ensurePlayer();
     dispatch({ type: "sent", text, ...(image ? { image } : {}), whileSpeaking: !!s.player?.isPlaying() });
+    s.lesson?.cut();
+    silence();
     s.questionAt = performance.now();
     s.awaitingAudio = true;
     s.heard = "";
@@ -417,7 +448,7 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     trace(s.player, "question", question);
     void launch(question);
     void ensureSession();
-  }, [launch, ensurePlayer, ensureSession]);
+  }, [launch, silence, ensurePlayer, ensureSession]);
 
   const sendText = useCallback(async (text: string) => {
     const t = text.trim();
@@ -477,5 +508,5 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     return s.player?.isPlaying() ? s.player.level() : (s.mic?.active?.level() ?? 0);
   }, []);
 
-  return { status, messages: transcript.messages, latencyMs, micOn, boardItems, pendingDraws, thinking, error, toggleMic, sendText, sendImage, reconnect, switchSeance, level };
+  return { status, messages: transcript.messages, latencyMs, micOn, boardItems, pendingDraws, thinking, error, stop, toggleMic, sendText, sendImage, reconnect, switchSeance, level };
 }

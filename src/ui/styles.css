@@ -48,7 +48,7 @@ button { font: inherit; cursor: pointer; }
 .mic { width: 56px; height: 56px; flex: none; border-radius: 50%; border: 0; color: #fff; display: inline-flex; align-items: center; justify-content: center; background: var(--ink); }
 .mic-on { background: var(--blue); }
 .mic-interrupted { background: var(--orange); }
-.mic:focus-visible, .send:focus-visible, .icon-btn:focus-visible { outline: 3px solid #9db4ea; outline-offset: 2px; }
+.mic:focus-visible, .stop:focus-visible, .send:focus-visible, .icon-btn:focus-visible { outline: 3px solid #9db4ea; outline-offset: 2px; }
 .voice { display: flex; flex-direction: column; gap: 6px; min-width: 220px; }
 .wave { display: flex; align-items: center; gap: 3px; height: 34px; }
 .wave span { width: 4px; border-radius: 2px; background: var(--ink); transition: height 80ms linear; }
@@ -67,6 +67,8 @@ button { font: inherit; cursor: pointer; }
 .controls.dragging .ask-field { border: 1px dashed var(--blue); background: var(--blue-soft); }
 .msg-image { display: block; max-width: 200px; max-height: 150px; object-fit: cover; border: 1px solid #d5d9e0; border-radius: 10px; }
 .icon-btn { width: 48px; height: 48px; flex: none; border: 1px solid #d5d9e0; border-radius: 12px; background: #fff; color: var(--ink-2); display: inline-flex; align-items: center; justify-content: center; }
+.stop { display: inline-flex; align-items: center; gap: 8px; height: 48px; padding: 0 16px; flex: none; border: 0; border-radius: 12px; background: #a12626; color: #fff; font-weight: 600; font-size: 14px; transition: filter 0.15s; }
+.stop:hover { filter: brightness(1.12); }
 .send { height: 48px; padding: 0 18px; flex: none; border: 0; border-radius: 12px; background: var(--blue); color: #fff; font-weight: 600; font-size: 14px; }
 
 .sidebar { flex: 1 1 340px; min-width: 0; max-height: calc(100vh - 110px); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; display: flex; flex-direction: column; overflow: hidden; }

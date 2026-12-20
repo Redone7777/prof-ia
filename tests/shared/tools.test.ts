@@ -97,6 +97,7 @@ test("draw_sequence : acteurs et messages vérifiés", () => {
     type: "draw_sequence", id: "q", actors, messages: [{ from: "c", to: "s", label: "SYN" }, { from: "s", to: "c", label: "ACK", dashed: true }] } });
   const err = (args: object) => { const r = parseToolCall("draw_sequence", { id: "q", actors, messages: [], ...args }); return r.ok ? "" : r.error; };
   expect(err({ actors: [] })).toMatch(/acteur/);
-  expect(err({})).toMatch(/message/);
+  expect(err({})).toBe(""); // les colonnes d'abord, les messages ensuite (vu en vrai)
+  expect(err({ messages: Array(17).fill({ from: "c", to: "s", label: "x" }) })).toMatch(/16 messages/);
   expect(err({ messages: [{ from: "c", to: "z", label: "x" }] })).toMatch(/« z »/);
 });

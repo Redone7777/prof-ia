@@ -13,7 +13,7 @@ const vite = await createServer({
 let browser;
 let failures = 0;
 const check = (ok, what) => { if (!ok) failures++; console.log(ok ? "ok   " : "ÉCHEC", what); };
-const SILENCE = Buffer.alloc(24000 * 2 * 0.3).toString("base64"); // 0,3 s de voix muette
+const silence = (seconds) => Buffer.alloc(24000 * 2 * seconds).toString("base64"); // voix muette
 const beat = (say, ...draw) => ({ say, draw });
 const text = (id, t) => ({ tool: "write_text", args: { id, text: t, style: "keyword" } });
 
@@ -44,12 +44,12 @@ async function scene(brain, { deadSessions = 0 } = {}) {
     if (path.endsWith("/failed")) return route.fulfill({ json: { ok: true, next: true } });
     return route.fulfill({ json: route.request().method() === "GET" ? [] : { ok: true } });
   });
+  const live = { mute: () => false, seconds: 0.3 };
   const send = (serverContent) => socket.send(JSON.stringify({ serverContent }));
   const say = (t) => {
-    send({ modelTurn: { parts: [{ inlineData: { mimeType: "audio/pcm;rate=24000", data: SILENCE } }] } });
+    send({ modelTurn: { parts: [{ inlineData: { mimeType: "audio/pcm;rate=24000", data: silence(live.seconds) } }] } });
     send({ outputTranscription: { text: t } });
   };
-  const live = { mute: () => false };
   await page.routeWebSocket(/generativelanguage/, (ws) => {
     socket = ws;
     ws.onMessage((raw) => {
@@ -82,7 +82,8 @@ async function scene(brain, { deadSessions = 0 } = {}) {
   };
   const spoken = () => heard.filter((t) => t.startsWith("DIS : ")).map((t) => t.slice(6));
   const items = () => page.evaluate(() => window.__engine.items().map((i) => i.id));
-  return { page, prompts, heard, setups, send, say, live, ask, spoken, items };
+  const listening = (ms) => until(async () => (await page.getByTestId("status").getAttribute("data-status")) === "listening", ms);
+  return { listening, page, prompts, heard, setups, send, say, live, ask, spoken, items };
 }
 
 async function written() {
@@ -144,6 +145,59 @@ async function stop() {
   check(s.spoken().length === 2 && s.prompts.length === 1, "« arrête » : le prof se tait et ne repart pas");
 }
 
+const LONG = 30; // phrase reçue d'un coup, mais longue à écouter
+const COUNT = () => [beat("Un.", text("a", "A")), beat("Deux.", text("b", "B"))];
+
+async function stopButton() {
+  const s = await scene((_p, n) => (n === 1 ? COUNT() : [beat("Suite.")]));
+  const button = s.page.getByRole("button", { name: /^Arrêter/ });
+  check(!(await button.isVisible()), "bouton Arrêter : absent quand le prof ne parle pas");
+  s.live.seconds = LONG;
+  await s.ask("Compte");
+  await until(() => s.spoken().length === 1);
+  check(await until(() => button.isVisible()), "bouton Arrêter : visible pendant que le prof parle");
+  if (process.argv[2]) await s.page.screenshot({ path: join(process.argv[2], "arreter.png") });
+  await button.click();
+  check(await s.listening(5000), "bouton Arrêter : la voix se coupe au milieu de la phrase");
+  check(!(await button.isVisible()) && s.spoken().length === 1, "bouton Arrêter : la suite n'est pas dite");
+  s.live.seconds = 0.3;
+  await s.ask("Continue");
+  check(await until(() => s.spoken().at(-1) === "Suite.") && /Un\.[^]*Deux\./.test(s.prompts[1]), "après un arrêt : « continue » repart de ce qui restait à dire");
+}
+
+async function stopWhileThinking() {
+  const s = await scene((_p, n) => (n === 1 ? new Promise((r) => setTimeout(() => r(COUNT()), 1500)) : [beat("Suite.")]));
+  await s.ask("Compte");
+  await until(() => s.prompts.length === 1);
+  await s.page.keyboard.press("Escape");
+  check(await s.listening(5000) && !(await s.page.getByTestId("messages").getByText("Le prof réfléchit").isVisible()), "Échap : arrête aussi le prof qui réfléchit");
+  await new Promise((r) => setTimeout(r, 2500)); // absence d'événement : la réponse du cerveau arrive après 1,5 s
+  check(s.spoken().length === 0, "Échap : la réponse arrivée trop tard n'est pas dite");
+}
+
+async function stopByVoice() {
+  const s = await scene(COUNT);
+  s.live.seconds = LONG;
+  s.ask("Salut");
+  await until(() => s.spoken().length === 1);
+  s.send({ inputTranscription: { text: "Comment ça marche ?" } });
+  check(await until(() => s.prompts.length === 2, 5000), "oral : parler coupe une phrase déjà reçue en entier");
+  await until(() => s.spoken().length === 2);
+  s.send({ inputTranscription: { text: "Arrête." } });
+  check(await s.listening(6000), "oral : « arrête » coupe la première phrase de la réponse");
+  await new Promise((r) => setTimeout(r, 2500)); // absence d'événement : plus long que l'envoi d'une question
+  check(s.prompts.length === 2 && s.spoken().length === 2, "oral : « arrête » ne relance pas la question d'avant");
+}
+
+async function cutByWriting() {
+  const s = await scene((_p, n) => (n === 1 ? COUNT() : [beat("Autre.")]));
+  s.live.seconds = LONG;
+  await s.ask("Compte");
+  await until(() => s.spoken().length === 1);
+  await s.ask("Non, autre chose");
+  check(await until(() => s.spoken().at(-1) === "Autre.", 5000), "écrit : une nouvelle question coupe la phrase en cours");
+}
+
 async function noise() {
   const s = await scene(() => [beat("Un.", text("a", "A")), beat("Deux.")]);
   let cut = true;
@@ -183,7 +237,7 @@ try {
   await vite.listen();
   browser = await chromium.launch({ channel: "msedge", args: ["--autoplay-policy=no-user-gesture-required", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
   await written(); // seul d'abord : Vite prépare ses dépendances au premier chargement
-  await Promise.all([oral(), thinking(), stop(), noise(), keySwitch(), keySwitchMic(), broken()]);
+  await Promise.all([oral(), thinking(), stop(), stopButton(), stopWhileThinking(), stopByVoice(), cutByWriting(), noise(), keySwitch(), keySwitchMic(), broken()]);
 } finally {
   await browser?.close();
   await vite.close();

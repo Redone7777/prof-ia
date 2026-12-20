@@ -65,3 +65,40 @@ test("une voix restée muette ne bloque pas la leçon", () => {
   clock.now += SILENCE_LIMIT_MS; p.tick();
   expect(said).toEqual(["A", "B"]);
 });
+test("arrêt : plus rien n'est dit, et la phrase coupée fait partie de ce qui reste à dire", () => {
+  let playing = false;
+  const said: string[] = [];
+  const p = new LessonPlayer({ speak: (t) => said.push(t), draw: () => {}, now: () => 0, voicePlaying: () => playing });
+  p.start();
+  for (const say of ["un", "deux", "trois"]) p.add({ say, draw: [] });
+  p.finish();
+  p.tick();
+  p.voice();
+  p.turnComplete();
+  p.tick();
+  p.voice();
+  playing = true;
+  p.turnComplete(); // la voix a tout envoyé, mais « deux » s'entend encore
+  p.stop();
+  playing = false;
+  for (let i = 0; i < 5; i++) p.tick();
+  expect(said).toEqual(["un", "deux"]);
+  expect(p.active).toBe(false);
+  expect(p.remaining()).toEqual(["deux", "trois"]);
+});
+test("arrêt pendant que la voix parle encore : la leçon suivante attend la fin de son tour", () => {
+  const said: string[] = [];
+  const p = new LessonPlayer({ speak: (t) => said.push(t), draw: () => {}, now: () => 0, voicePlaying: () => false });
+  p.start();
+  p.add({ say: "un", draw: [] });
+  p.tick();
+  p.voice();
+  p.stop();
+  p.start();
+  p.add({ say: "autre", draw: [] });
+  p.tick();
+  expect(said).toEqual(["un"]);
+  p.turnComplete();
+  p.tick();
+  expect(said).toEqual(["un", "autre"]);
+});

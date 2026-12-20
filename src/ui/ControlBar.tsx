@@ -11,7 +11,7 @@ const BARS = [10, 18, 28, 16, 34, 22, 12, 26, 30, 14, 20, 8, 24, 18, 12, 6];
 
 function hint(status: TutorStatus, micOn: boolean): string {
   switch (status) {
-    case "explaining": return micOn ? "Le prof parle. Parle pour lui couper la parole." : "Le prof parle. Écris pour l'interrompre.";
+    case "explaining": return micOn ? "Le prof parle. Parle pour lui couper la parole." : "Le prof parle. Échap pour l'arrêter.";
     case "preparing": return "Le prof prépare son explication…";
     case "interrupted": return "Le prof s'arrête et efface ce qu'il allait dessiner.";
     case "listening": return micOn ? "Je t'écoute." : "Active le micro ou écris ta question.";
@@ -24,13 +24,16 @@ function hint(status: TutorStatus, micOn: boolean): string {
 interface Props {
   status: TutorStatus;
   micOn: boolean;
+  /** Le prof réfléchit ou parle : on peut l'arrêter. */
+  busy: boolean;
+  onStop: () => void;
   level: () => number;
   onToggleMic: () => void;
   onSendText: (text: string) => void;
   onSendImage: (file: File, text: string) => void;
 }
 
-export function ControlBar({ status, micOn, level, onToggleMic, onSendText, onSendImage }: Props) {
+export function ControlBar({ status, micOn, busy, onStop, level, onToggleMic, onSendText, onSendImage }: Props) {
   const [text, setText] = useState("");
   const [amp, setAmp] = useState(0);
   const [image, setImage] = useState<{ file: File; url: string } | null>(null);
@@ -78,6 +81,16 @@ export function ControlBar({ status, micOn, level, onToggleMic, onSendText, onSe
     return () => cancelAnimationFrame(frame);
   }, [level]);
 
+  // Échap arrête le prof, sauf si la touche sert à fermer un menu ouvert.
+  useEffect(() => {
+    if (!busy) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !document.querySelector(".keys-panel")) onStop();
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, [busy, onStop]);
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (image) {
@@ -123,6 +136,12 @@ export function ControlBar({ status, micOn, level, onToggleMic, onSendText, onSe
         </div>
         <span className="voice-hint">{hint(status, micOn)}</span>
       </div>
+      {busy && (
+        <button type="button" className="stop" title="Arrêter le prof (Échap)" onClick={onStop}>
+          <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><rect width="14" height="14" rx="3" fill="currentColor" /></svg>
+          Arrêter
+        </button>
+      )}
       <form className="ask" onSubmit={submit}>
         <label htmlFor="question" className="sr-only">Écrire une question</label>
         <div className={image ? "ask-field has-image" : "ask-field"}>
