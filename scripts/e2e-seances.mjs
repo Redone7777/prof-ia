@@ -25,17 +25,18 @@ const afterA = (await ids()).filter((id) => !before.includes(id));
 console.log("enregistrée :", afterA.length === 1 ? "oui" : `NON (${afterA.length})`);
 
 await page.getByRole("button", { name: /Séances/ }).click();
-await page.getByRole("menuitem", { name: "+ Nouvelle séance" }).click();
+await page.getByRole("button", { name: "Nouvelle", exact: true }).click();
 await page.waitForTimeout(500);
 console.log("nouvelle séance, tableau :", (await items()).length === 0 ? "vierge" : "PAS VIERGE");
 await page.evaluate(() => window.__engine.apply({ type: "write_step", id: "s", number: 1, text: "séance B" }));
 await page.waitForTimeout(3500);
 
 await page.getByRole("button", { name: /Séances/ }).click();
-await page.screenshot({ path: `${out}/seances-menu.png` });
+await page.waitForTimeout(300);
+await page.locator(".keys-panel").screenshot({ path: `${out}/seances-menu.png` });
 const created = (await ids()).filter((id) => !before.includes(id));
 console.log("séances créées :", created.length);
-await page.locator(".seances-item:not(.current)").first().click();
+await page.locator(".seances-row:not(.current)").first().click();
 await page.waitForTimeout(800);
 console.log("séance A rouverte :", (await items()).join(", "));
 await page.screenshot({ path: `${out}/seance-A-rouverte.png` });
