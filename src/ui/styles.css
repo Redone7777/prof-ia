@@ -81,3 +81,19 @@ button { font: inherit; cursor: pointer; }
   .sidebar { max-height: none; }
   .board { height: 70vh; }
 }
+
+/* Historique des séances */
+.seances { position: relative; }
+.seances-toggle { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--ink-2); font: 500 13px Inter, sans-serif; cursor: pointer; }
+.seances-toggle:hover { background: var(--ground); }
+.seances-count { min-width: 18px; padding: 0 6px; border-radius: 999px; background: var(--blue-soft); color: #1e3f8f; font-size: 12px; text-align: center; }
+.seances-panel { position: absolute; right: 0; top: calc(100% + 8px); z-index: 20; width: 340px; max-height: 420px; overflow: auto; padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(22, 24, 29, 0.12); }
+.seances-panel ul { list-style: none; margin: 4px 0 0; padding: 0; }
+.seances-new { width: 100%; padding: 10px 12px; border: 0; border-radius: 8px; background: var(--blue); color: #fff; font: 600 14px Inter, sans-serif; cursor: pointer; text-align: left; }
+.seances-new:hover { filter: brightness(1.08); }
+.seances-item { display: flex; width: 100%; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: 14px Inter, sans-serif; cursor: pointer; text-align: left; }
+.seances-item:hover { background: var(--ground); }
+.seances-item.current { background: var(--blue-soft); }
+.seances-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seances-date { flex-shrink: 0; color: var(--muted); font-size: 12px; }
+.seances-empty { margin: 10px 12px; color: var(--muted); font-size: 13px; }

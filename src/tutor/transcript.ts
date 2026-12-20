@@ -17,7 +17,9 @@ export type TranscriptAction =
   | { type: "chunk"; role: ChatMessage["role"]; text: string }
   | { type: "sent"; text: string; whileSpeaking: boolean }
   | { type: "interrupted" }
-  | { type: "turnEnd" };
+  | { type: "turnEnd" }
+  /** Rouvrir une séance enregistrée (liste vide : nouvelle séance). */
+  | { type: "load"; messages: ChatMessage[] };
 
 export const initialTranscript: TranscriptState = { messages: [], lastRole: null, pendingInterrupt: false, expectInterrupt: false };
 
@@ -27,6 +29,8 @@ const message = (role: ChatMessage["role"], text: string, interrupted: boolean):
 /** Construit la transcription affichée à partir des événements de la session. */
 export function transcriptReducer(state: TranscriptState, action: TranscriptAction): TranscriptState {
   switch (action.type) {
+    case "load":
+      return { ...initialTranscript, messages: action.messages.map((m) => ({ ...m })) };
     case "chunk": {
       const { messages } = state;
       if (state.lastRole === action.role && messages.length > 0) {

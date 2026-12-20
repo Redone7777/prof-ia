@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { TutorStatus } from "../tutor/useTutor.ts";
 
 const STATUS: Record<TutorStatus, { label: string; tone: string }> = {
@@ -9,7 +10,7 @@ const STATUS: Record<TutorStatus, { label: string; tone: string }> = {
   error: { label: "Déconnecté", tone: "red" },
 };
 
-export function Header({ status, latencyMs }: { status: TutorStatus; latencyMs: number | null }) {
+export function Header({ status, latencyMs, children }: { status: TutorStatus; latencyMs: number | null; children?: ReactNode }) {
   const s = STATUS[status];
   return (
     <header className="header">
@@ -24,6 +25,7 @@ export function Header({ status, latencyMs }: { status: TutorStatus; latencyMs: 
         <span className="header-sub">Ton prof particulier, à l'oral et au tableau</span>
       </div>
       <div className="header-meta">
+        {children}
         <span className={`pill pill-${s.tone}`} data-testid="status" data-status={status} role="status">
           <span className="pill-dot" />
           {s.label}

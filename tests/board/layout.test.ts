@@ -86,3 +86,13 @@ test("rename : un bloc renommé garde sa place et sert encore d'ancre", () => {
   expect(l.get("p1:a")).toEqual({ x: 40, y: 40, width: 100, height: 50 });
   expect(l.insertAfter("p1:a", "n", { width: 10, height: 10 }).box.y).toBe(40 + 50 + 28);
 });
+test("snapshot / restore : la mise en page reprend exactement où elle en était", () => {
+  const l = new Layout();
+  l.place("a", { width: 100, height: 50 });
+  l.newColumn();
+  l.place("b", { width: 100, height: 50 });
+  const copy = new Layout();
+  copy.restore(JSON.parse(JSON.stringify(l.snapshot())));
+  expect(copy.get("b")).toEqual(l.get("b"));
+  expect(copy.place("c", { width: 10, height: 10 }).box).toEqual(l.place("c", { width: 10, height: 10 }).box);
+});

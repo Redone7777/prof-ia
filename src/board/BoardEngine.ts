@@ -1,11 +1,20 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { BinaryFileData, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { Animator, frameOf, localProgress, type AnimationMode } from "./animate.ts";
-import { Layout, type LayoutConfig } from "./layout.ts";
+import { Layout, type LayoutConfig, type LayoutState } from "./layout.ts";
 import { renderCommand, renderHighlight, type BlockCommand, type RenderContext } from "./render.ts";
 import type { BoardCommand, BoardItem, Box } from "./types.ts";
 
-export type BoardApi = Pick<ExcalidrawImperativeAPI, "getSceneElements" | "updateScene" | "addFiles" | "scrollToContent">;
+export type BoardApi = Pick<ExcalidrawImperativeAPI, "getSceneElements" | "updateScene" | "addFiles" | "scrollToContent" | "getFiles">;
+
+/** État complet du tableau, sérialisable en JSON (séances de révision). */
+export interface BoardSnapshot {
+  elements: unknown[];
+  files: Record<string, unknown>;
+  items: BoardItem[];
+  part: number;
+  layout: LayoutState;
+}
 type El = Record<string, any> & { id: string; version: number };
 export type ApplyResult = { ok: true } | { ok: false; error: string };
 
@@ -190,6 +199,35 @@ export class BoardEngine {
 
   private scene(): El[] {
     return [...this.deps.api.getSceneElements()] as unknown as El[];
+  }
+
+  snapshot(): BoardSnapshot {
+    this.animator.finishAll();
+    return {
+      elements: this.scene().filter((e) => !e.isDeleted),
+      files: { ...this.deps.api.getFiles() },
+      items: this.items(),
+      part: this.part,
+      layout: this.layout.snapshot(),
+    };
+  }
+
+  /** Remplace tout le tableau par un état enregistré ; les dessins en attente sont abandonnés. */
+  restore(snap: BoardSnapshot): void {
+    this.cancelPending();
+    this.registry = new Map(snap.items.map((i) => [i.id, { ...i, box: { ...i.box } }]));
+    this.part = snap.part;
+    this.layout.restore(snap.layout);
+    const files = Object.values(snap.files) as BinaryFileData[];
+    if (files.length > 0) this.deps.api.addFiles(files);
+    this.deps.api.updateScene({ elements: snap.elements as ExcalidrawElement[], captureUpdate: "NEVER" as any });
+    if (snap.elements.length > 0) this.deps.api.scrollToContent(snap.elements as ExcalidrawElement[], { animate: false, fitToContent: false });
+    this.emit();
+  }
+
+  /** Nouvelle séance : tableau vierge. */
+  reset(): void {
+    this.restore({ elements: [], files: {}, items: [], part: 0, layout: { columns: [], boxes: {} } });
   }
 
   /**

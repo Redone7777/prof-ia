@@ -10,7 +10,7 @@ import { DrawQueue } from "../sync/drawQueue.ts";
 import { toJpegBase64 } from "./image.ts";
 import { SessionSlot } from "./sessionSlot.ts";
 import { checkCommand } from "./toolGate.ts";
-import { initialTranscript, transcriptReducer } from "./transcript.ts";
+import { initialTranscript, transcriptReducer, type ChatMessage } from "./transcript.ts";
 import { buildResumeContext } from "./resume.ts";
 import { friendlyError } from "../live/errors.ts";
 
@@ -272,10 +272,31 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     await ensureSession();
   }, [ensureSession]);
 
+  /**
+   * Changement de séance : coupe la session Gemini en cours (la prochaine question en ouvrira
+   * une nouvelle, qui recevra la conversation et le tableau de la séance) et affiche ses messages.
+   */
+  const switchSeance = useCallback((messages: ChatMessage[]) => {
+    const s = r.current;
+    s.mic?.stop();
+    setMicOn(false);
+    s.slot.drop();
+    s.connected = false;
+    s.player?.flush();
+    s.queue?.clear();
+    s.pendingIds = [];
+    s.awaitingAudio = false;
+    setError(null);
+    setLatencyMs(null);
+    setStatus("idle");
+    s.statusShown = "idle";
+    dispatch({ type: "load", messages });
+  }, []);
+
   const level = useCallback(() => {
     const s = r.current;
     return s.player?.isPlaying() ? s.player.level() : (s.mic?.active?.level() ?? 0);
   }, []);
 
-  return { status, messages: transcript.messages, latencyMs, micOn, boardItems, pendingDraws, error, toggleMic, sendText, sendImage, reconnect, level };
+  return { status, messages: transcript.messages, latencyMs, micOn, boardItems, pendingDraws, error, toggleMic, sendText, sendImage, reconnect, switchSeance, level };
 }

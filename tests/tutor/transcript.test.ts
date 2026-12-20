@@ -35,3 +35,10 @@ test("un texte envoyé quand le prof se tait n'est pas une interruption", () => 
 test("le début d'un message est débarrassé des espaces", () => {
   expect(run({ type: "chunk", role: "prof", text: "  Bonjour" })[0].text).toBe("Bonjour");
 });
+test("load : rouvrir une séance remplace la conversation affichée", () => {
+  let s = reduce(initialTranscript, { type: "sent", text: "ancienne", whileSpeaking: false });
+  s = reduce(s, { type: "load", messages: [{ role: "user", text: "q" }, { role: "prof", text: "r" }] });
+  expect(s.messages).toEqual([{ role: "user", text: "q" }, { role: "prof", text: "r" }]);
+  s = reduce(s, { type: "chunk", role: "prof", text: " suite" });
+  expect(s.messages).toHaveLength(3);
+});

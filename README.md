@@ -28,6 +28,12 @@ Puis ouvrir http://localhost:5173.
 | `http://localhost:5173/?demo` | Tableau seul : rejoue un exercice sans Gemini |
 | `http://localhost:5173/?sync=150` | Retarde les dessins de 150 ms (négatif pour les avancer) si le tableau semble en avance ou en retard sur la voix |
 
+## Séances et tableau
+
+- Le tableau ne s'efface jamais : chaque nouvel exercice commence une nouvelle colonne, les précédents restent visibles.
+- Chaque séance de révision s'enregistre toute seule dans `data/seances/` (un fichier JSON par séance, ignoré par Git : rien ne part sur GitHub).
+- Bouton **Séances** en haut à droite : « Nouvelle séance » ouvre un tableau vierge, et un clic sur une séance passée la rouvre avec son tableau et sa conversation. Le prof reçoit alors l'historique et reprend là où vous en étiez.
+
 ## Tests
 
 ```bash
@@ -45,6 +51,8 @@ node scripts/e2e-errors.mjs                # micro refusé, jeton indisponible
 ```
 
 Le test à la voix se fait à la main : voir [docs/test-oral.md](docs/test-oral.md).
+
+Test de l'historique des séances, sans appel à Gemini : `node scripts/e2e-seances.mjs <dossier>` (serveur lancé).
 
 ## Organisation
 

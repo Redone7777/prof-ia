@@ -9,6 +9,11 @@ export interface LayoutConfig {
   blockGap: number;
 }
 
+export interface LayoutState {
+  columns: string[][];
+  boxes: Record<string, Box>;
+}
+
 export const DEFAULT_LAYOUT: LayoutConfig = {
   originX: 40,
   originY: 40,
@@ -31,6 +36,16 @@ export class Layout {
   get(id: string): Box | undefined {
     const b = this.boxes.get(id);
     return b && { ...b };
+  }
+
+  /** État sérialisable (sauvegarde de séance). */
+  snapshot(): LayoutState {
+    return { columns: this.columns.map((c) => [...c]), boxes: Object.fromEntries([...this.boxes].map(([id, b]) => [id, { ...b }])) };
+  }
+
+  restore(state: LayoutState): void {
+    this.columns = state.columns.map((c) => [...c]);
+    this.boxes = new Map(Object.entries(state.boxes).map(([id, b]) => [id, { ...b }]));
   }
 
   /** Le prochain bloc commencera une nouvelle colonne (si la colonne courante n'est pas vide). */

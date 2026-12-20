@@ -5,6 +5,8 @@ import { useTutor } from "./tutor/useTutor.ts";
 import { Board } from "./ui/Board.tsx";
 import { ControlBar } from "./ui/ControlBar.tsx";
 import { Header } from "./ui/Header.tsx";
+import { SeancesMenu } from "./ui/SeancesMenu.tsx";
+import { useSeances } from "./seances/useSeances.ts";
 import { Sidebar } from "./ui/Sidebar.tsx";
 
 const params = new URLSearchParams(location.search);
@@ -18,12 +20,19 @@ export default function App() {
 
 function TutorPage() {
   const [engine, setEngine] = useState<BoardEngine | null>(null);
-  const onEngine = useCallback((e: BoardEngine) => setEngine(e), []);
+  const onEngine = useCallback((e: BoardEngine) => {
+    setEngine(e);
+    if (import.meta.env.DEV) (window as unknown as { __engine: BoardEngine }).__engine = e; // tests e2e sans Gemini
+  }, []);
   const tutor = useTutor(engine, { syncOffsetMs: SYNC_OFFSET_MS });
+  const seances = useSeances(engine, tutor);
+  const error = tutor.error ?? seances.error;
 
   return (
     <div className="app">
-      <Header status={tutor.status} latencyMs={tutor.latencyMs} />
+      <Header status={tutor.status} latencyMs={tutor.latencyMs}>
+        <SeancesMenu list={seances.list} currentId={seances.currentId} onNew={() => void seances.startNew()} onOpen={(id) => void seances.open(id)} />
+      </Header>
       <main className="main">
         <div className="stage">
           <section className="board" aria-label="Tableau blanc">
@@ -33,9 +42,9 @@ function TutorPage() {
                 File de dessins : {tutor.pendingDraws} en attente de la voix
               </div>
             )}
-            {tutor.error && (
+            {error && (
               <div className="banner" role="alert">
-                <span>{tutor.error}</span>
+                <span>{error}</span>
                 {tutor.status === "error" && (
                   <button type="button" onClick={() => void tutor.reconnect()}>
                     Reconnecter

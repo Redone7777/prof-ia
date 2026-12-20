@@ -150,3 +150,38 @@ test("rythme d'écriture : un texte de 30 lettres prend environ 2 s", () => {
   expect(a.ms).toBeGreaterThanOrEqual(1800);
   expect(a.ms).toBeLessThanOrEqual(2600);
 });
+function fakeApiWithFiles() {
+  const api: any = fakeApi();
+  const files: Record<string, any> = {};
+  api.addFiles = (fs: any[]) => fs.forEach((f) => (files[f.id] = f));
+  api.getFiles = () => files;
+  return api;
+}
+test("snapshot / restore : une séance rouverte retrouve son tableau et peut continuer", async () => {
+  const api = fakeApiWithFiles();
+  const engine = new BoardEngine(deps(api) as any);
+  await engine.apply({ type: "write_step", id: "s1", number: 1, text: "a" });
+  await engine.apply({ type: "write_formula", id: "f", latex: "x^2" });
+  await engine.apply({ type: "new_section" });
+  const snap = JSON.parse(JSON.stringify(engine.snapshot()));
+
+  const api2 = fakeApiWithFiles();
+  const engine2 = new BoardEngine(deps(api2) as any);
+  engine2.restore(snap);
+  expect(engine2.items()).toEqual(engine.items());
+  expect(api2.getSceneElements().length).toBe(api.getSceneElements().length);
+  expect(Object.keys(api2.getFiles())).toEqual(Object.keys(api.getFiles()));
+  expect((await engine2.apply({ type: "highlight", targetId: "p1:s1", kind: "circle" })).ok).toBe(true);
+  await engine2.apply({ type: "write_step", id: "s1", number: 1, text: "b" });
+  expect(engine2.items().map((i) => i.id)).toEqual(["p1:s1", "p1:f", "s1"]);
+});
+test("reset : nouvelle séance, tableau vierge", async () => {
+  const api = fakeApiWithFiles();
+  const engine = new BoardEngine(deps(api) as any);
+  await engine.apply({ type: "write_step", id: "s1", number: 1, text: "a" });
+  engine.reset();
+  expect(engine.items()).toEqual([]);
+  expect(api.getSceneElements()).toEqual([]);
+  await engine.apply({ type: "write_step", id: "s1", number: 1, text: "b" });
+  expect(engine.items()[0].box.x).toBe(40);
+});
