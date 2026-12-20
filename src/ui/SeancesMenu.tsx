@@ -30,14 +30,6 @@ function PlusIcon() {
   );
 }
 
-function SaveIcon() {
-  return (
-    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M5 3h11l3 3v15H5zM8 3v5h7V3M8 21v-6h8v6" />
-    </svg>
-  );
-}
-
 interface Props {
   list: SeanceInfo[];
   currentId: string;
@@ -75,10 +67,7 @@ export function SeancesMenu({ list, currentId, onNew, onOpen }: Props) {
       {open && (
         <div className="keys-panel" role="dialog" aria-label="Historique des séances">
           <header className="keys-head seances-head">
-            <div>
-              <h2>Séances de révision</h2>
-              <p>Rouvre une séance pour retrouver son tableau et sa conversation.</p>
-            </div>
+            <h2 title="Rouvre une séance pour retrouver son tableau et sa conversation. Enregistrées automatiquement (data/seances).">Séances</h2>
             <button type="button" className="seances-new" onClick={() => { setOpen(false); onNew(); }}>
               <PlusIcon />
               Nouvelle
@@ -88,7 +77,7 @@ export function SeancesMenu({ list, currentId, onNew, onOpen }: Props) {
           {list.length === 0 ? (
             <div className="keys-empty seances-empty">
               <BoardIcon size={20} />
-              <span>Aucune séance enregistrée pour l'instant. Pose une question : la séance s'enregistre toute seule.</span>
+              <span>Aucune séance pour l'instant.</span>
             </div>
           ) : (
             <ul className="keys-list seances-list">
@@ -120,10 +109,6 @@ export function SeancesMenu({ list, currentId, onNew, onOpen }: Props) {
             </ul>
           )}
 
-          <footer className="keys-foot">
-            <SaveIcon />
-            <span>Enregistrées automatiquement sur ton ordinateur (data/seances).</span>
-          </footer>
         </div>
       )}
     </div>
