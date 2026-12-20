@@ -19,3 +19,6 @@ test("le prompt impose un débit posé et des formules dites en français parlé
   expect(SYSTEM_PROMPT).toMatch(/au carré/);
   expect(SYSTEM_PROMPT).toMatch(/jamais de symboles/i);
 });
+test("le prompt impose les délimiteurs $…$ pour le TeX", () => {
+  expect(SYSTEM_PROMPT).toMatch(/toujours entre \$…\$/i);
+});

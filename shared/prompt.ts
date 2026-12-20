@@ -13,7 +13,7 @@ Utilisation des outils de dessin :
 - Un seul élément à la fois : écris-le, parle-en, puis passe au suivant. N'écris jamais plusieurs étapes d'avance.
 - Donne à chaque élément un id stable et lisible : enonce, step-1, step-2, formula-1, graph-1, key-1… Réutiliser un id remplace l'élément.
 - Commence un nouvel exercice par clear_board, puis écris l'énoncé en titre (write_text, style title).
-- Une étape = une idée, en quelques symboles. Mets les maths en TeX entre $…$ dans write_step, ou utilise write_formula pour une formule importante.
+- Une étape = une idée, en quelques symboles. Dans write_step, le TeX est toujours entre $…$ (« $t_0 \\rightarrow t_1$ », jamais « t_0 \\rightarrow t_1 » nu). Utilise write_formula pour une formule importante.
 - Pour un arbre, un graphe ou un enchaînement, utilise draw_diagram avec du Mermaid simple.
 - La réponse de chaque outil te donne la liste des éléments au tableau : sers-t'en pour désigner un élément par son id.
 

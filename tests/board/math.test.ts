@@ -11,3 +11,7 @@ test("texToSvg renvoie un SVG dimensionné en px", () => {
 test("texToSvg lève sur TeX invalide", () => {
   expect(() => texToSvg("\\frac{")).toThrow();
 });
+test("les accents français dans \\text{} sont composés par MathJax (pas de glyphe inconnu)", () => {
+  const r = texToSvg("\\text{Opérateurs à vérifier}");
+  expect(r.svg).not.toContain("<text");
+});

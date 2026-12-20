@@ -1,3 +1,4 @@
+import { stepText, toHandwritten } from "./strayTex.ts";
 import type { ExcalidrawElementSkeleton } from "@excalidraw/excalidraw/data/transform";
 import type { BinaryFileData } from "@excalidraw/excalidraw/types";
 import { texToSvg } from "./math.ts";
@@ -74,17 +75,23 @@ export async function renderCommand(cmd: BlockCommand, ctx: RenderContext): Prom
   const W = ctx.columnWidth;
   switch (cmd.type) {
     case "write_step": {
-      const badge: Skeleton = {
-        type: "ellipse", x: 0, y: 2, width: 30, height: 30, strokeColor: INK, strokeWidth: 2,
-        label: { text: String(cmd.number), fontSize: 18, fontFamily: FONT.Excalifont },
+      // Numéro séparé du cercle : un label ferait grandir le cercle (Excalidraw l'adapte au texte).
+      const label = String(cmd.number);
+      const numSize = 18;
+      const circle: Skeleton = { type: "ellipse", x: 0, y: 2, width: 30, height: 30, strokeColor: INK, strokeWidth: 2 } as Skeleton;
+      const num: Skeleton = {
+        type: "text", text: label, fontSize: numSize, fontFamily: FONT.Excalifont, strokeColor: INK,
+        x: 15 - ctx.measure(label, numSize) / 2, y: 17 - (numSize * LINE_HEIGHT) / 2,
       } as Skeleton;
-      const tex = splitTex(cmd.text);
+      const badge = [circle, num];
+      const text = stepText(cmd.text);
+      const tex = splitTex(text);
       if (tex) {
         const img = svgImage(tex, STEP_INDENT, 0, W - STEP_INDENT);
-        return result([badge, img.element], [img.file], STEP_INDENT + img.width, Math.max(34, img.height));
+        return result([...badge, img.element], [img.file], STEP_INDENT + img.width, Math.max(34, img.height));
       }
-      const t = textBlock(cmd.text, STEP_INDENT, 0, STEP_SIZE, W - STEP_INDENT, ctx);
-      return result([badge, t.element], [], STEP_INDENT + t.width, Math.max(34, t.height));
+      const t = textBlock(text, STEP_INDENT, 0, STEP_SIZE, W - STEP_INDENT, ctx);
+      return result([...badge, t.element], [], STEP_INDENT + t.width, Math.max(34, t.height));
     }
     case "write_formula": {
       const img = svgImage(cmd.latex, 0, 0, W);
@@ -93,16 +100,16 @@ export async function renderCommand(cmd: BlockCommand, ctx: RenderContext): Prom
     case "write_text": {
       if (cmd.style === "keyword") {
         const pad = 12;
-        const t = textBlock(cmd.text, pad, pad, 24, W - 2 * pad, ctx);
+        const t = textBlock(toHandwritten(cmd.text), pad, pad, 24, W - 2 * pad, ctx);
         const frame: Skeleton = { type: "rectangle", x: 0, y: 0, width: t.width + 2 * pad, height: t.height + 2 * pad, strokeColor: INK, strokeWidth: 2, roundness: { type: 3 } } as Skeleton;
         return result([frame, t.element], [], t.width + 2 * pad, t.height + 2 * pad);
       }
       if (cmd.style === "title") {
-        const t = textBlock(cmd.text, 0, 0, 30, W, ctx);
+        const t = textBlock(toHandwritten(cmd.text), 0, 0, 30, W, ctx);
         const rule: Skeleton = { type: "line", x: 0, y: t.height + 4, points: [[0, 0], [t.width, 0]], strokeColor: INK, strokeWidth: 2 } as Skeleton;
         return result([t.element, rule], [], t.width, t.height + 8);
       }
-      const t = textBlock(cmd.text, 0, 0, 22, W, ctx, { strokeColor: "#c2410c" });
+      const t = textBlock(toHandwritten(cmd.text), 0, 0, 22, W, ctx, { strokeColor: "#c2410c" });
       return result([t.element], [], t.width, t.height);
     }
     case "write_code": {

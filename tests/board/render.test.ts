@@ -9,7 +9,7 @@ test("write_step : texte coupé à la largeur de colonne", async () => {
   expect(r.size.height).toBeGreaterThan(28 * 3);
 });
 test("write_step avec TeX → image SVG", async () => {
-  const r = await renderCommand({ type: "write_step", id: "s", number: 2, text: "Δ = $b^2 - 4ac$" }, ctx);
+  const r = await renderCommand({ type: "write_step", id: "s", number: 2, text: "Δ = $\\sqrt{b^2 - 4ac}$" }, ctx);
   expect(r.files).toHaveLength(1);
   expect(r.elements.some((e) => e.type === "image")).toBe(true);
 });
@@ -58,4 +58,28 @@ test("une formule garde la taille naturelle de son SVG (pour l'écrire progressi
   const img = r.elements.find((e: any) => e.type === "image") as any;
   expect(img.customData.natural[0]).toBeGreaterThanOrEqual(img.width);
   expect(img.customData.natural[1]).toBeGreaterThanOrEqual(img.height);
+});
+test("une étape avec du TeX sans $ est écrite en symboles, pas en commandes brutes", async () => {
+  const r = await renderCommand({ type: "write_step", id: "s", number: 1, text: "t_0 \\rightarrow t_1" }, ctx);
+  const t = r.elements.find((e: any) => e.type === "text" && e.text.includes("t")) as any;
+  expect(t.text).toBe("t₀ → t₁");
+});
+test("pastille d'étape : un cercle et un numéro séparé (pas de label qui agrandit le cercle)", async () => {
+  const r = await renderCommand({ type: "write_step", id: "s", number: 12, text: "a" }, ctx);
+  const badge = r.elements.find((e: any) => e.type === "ellipse") as any;
+  expect(badge.label).toBeUndefined();
+  expect(badge.width).toBe(badge.height);
+  const num = r.elements.find((e: any) => e.type === "text" && e.text === "12") as any;
+  expect(num).toBeDefined();
+  expect(num.x + ctx.measure("12", num.fontSize) / 2).toBeCloseTo(badge.x + badge.width / 2, 0);
+});
+test("une étape dont le TeX est simple est écrite entièrement à la main", async () => {
+  const r = await renderCommand({ type: "write_step", id: "s", number: 1, text: "Opérateurs : $\\square$ (toujours), $\\lozenge$ (finalement)" }, ctx);
+  expect(r.elements.some((e: any) => e.type === "image")).toBe(false);
+  const t = r.elements.find((e: any) => e.type === "text" && e.text.startsWith("Op")) as any;
+  expect(t.text.replace(/\n/g, " ")).toBe("Opérateurs : □ (toujours), ◊ (finalement)");
+});
+test("une étape avec une vraie formule (fraction) reste rendue en formule", async () => {
+  const r = await renderCommand({ type: "write_step", id: "s", number: 1, text: "On a $\\frac{a}{b}$" }, ctx);
+  expect(r.elements.some((e: any) => e.type === "image")).toBe(true);
 });

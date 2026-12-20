@@ -9,6 +9,7 @@ const MATHJAX = [
   "mathjax-full/js/handlers/html.js",
   "mathjax-full/js/input/tex/base/BaseConfiguration.js",
   "mathjax-full/js/input/tex/ams/AmsConfiguration.js",
+      "mathjax-full/js/input/tex/textmacros/TextMacrosConfiguration.js",
 ];
 
 export default defineConfig({

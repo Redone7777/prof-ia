@@ -1,6 +1,10 @@
+import { stepText, toHandwritten } from "../board/strayTex.ts";
 import { texToSvg } from "../board/math.ts";
 import { splitTex } from "../board/render.ts";
 import type { BoardCommand } from "../board/types.ts";
+
+/** Longueurs maximales au tableau : au-delà, ce n'est plus « l'essentiel visuel ». */
+export const LIMITS = { step: 120, note: 120, title: 70, keyword: 50, codeLines: 20 } as const;
 
 function texError(latex: string): string | null {
   try {
@@ -11,21 +15,54 @@ function texError(latex: string): string | null {
   }
 }
 
+function tooLong(what: string, text: string, max: number): string | null {
+  const n = [...text].length;
+  return n > max
+    ? `${what} trop long (${n} caractères, max ${max}) : écris l'essentiel en quelques mots, le détail se dit à l'oral.`
+    : null;
+}
+
+/** Un texte simple (titre, note, mot-clé) ne rend pas de formule : tout doit pouvoir s'écrire à la main. */
+function plainTextError(what: string, text: string, max: number): string | null {
+  const shown = toHandwritten(text);
+  const formula = shown.match(/\$[^$]+\$/);
+  if (formula) {
+    return `${what} : la formule ${formula[0]} ne peut pas s'afficher ici. Mets-la dans write_formula ou write_step, ou écris-la en symboles simples.`;
+  }
+  const command = shown.match(/\\[a-zA-Z]+/);
+  if (command) {
+    return `${what} : commande TeX inconnue ${command[0]}, elle s'afficherait telle quelle. Écris-la en symboles simples ou utilise write_formula.`;
+  }
+  return tooLong(what, shown, max);
+}
+
+const STYLE_NAME = { title: "titre", keyword: "mot-clé", note: "note" } as const;
+
 /**
- * Vérifie une commande dès réception de l'appel d'outil, pour renvoyer l'erreur au modèle
- * dans sa réponse. `known` = ids déjà au tableau ou déjà programmés.
+ * Vérificateur du rendu, dès réception de l'appel d'outil : renvoie au modèle une erreur
+ * précise (qu'il corrige) au lieu d'afficher un tableau cassé. `known` = ids déjà au tableau ou programmés.
  */
 export function checkCommand(cmd: BoardCommand, known: Set<string>): string | null {
   switch (cmd.type) {
     case "highlight":
-      return known.has(cmd.targetId)
-        ? null
-        : `élément inconnu : ${cmd.targetId}. Éléments disponibles : ${[...known].join(", ") || "aucun"}`;
+      if (!known.has(cmd.targetId)) {
+        return `élément inconnu : ${cmd.targetId}. Éléments disponibles : ${[...known].join(", ") || "aucun"}`;
+      }
+      return cmd.note ? plainTextError("note", cmd.note, LIMITS.note) : null;
     case "write_formula":
       return texError(cmd.latex);
     case "write_step": {
-      const tex = splitTex(cmd.text);
-      return tex ? texError(tex) : null;
+      const text = stepText(cmd.text);
+      const tex = splitTex(text);
+      return (tex ? texError(tex) : null) ?? tooLong("étape", text.replace(/\$[^$]+\$/g, "xxxx"), LIMITS.step);
+    }
+    case "write_text":
+      return plainTextError(STYLE_NAME[cmd.style], cmd.text, LIMITS[cmd.style]);
+    case "write_code": {
+      const lines = cmd.code.split("\n").length;
+      return lines > LIMITS.codeLines
+        ? `code trop long (${lines} lignes, max ${LIMITS.codeLines}) : montre seulement le passage utile.`
+        : null;
     }
     default:
       return null;

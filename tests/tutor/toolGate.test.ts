@@ -20,3 +20,30 @@ test("étape avec TeX invalide → erreur", () => {
 test("étape texte simple → acceptée", () => {
   expect(checkCommand({ type: "write_step", id: "s", number: 1, text: "a = 2" }, known)).toBeNull();
 });
+test("une étape avec une commande inconnue hors $ et invalide est refusée", () => {
+  const r = checkCommand({ type: "write_step", id: "s", number: 1, text: "voir \\fooBar{x" }, new Set());
+  expect(r).toMatch(/TeX invalide/);
+});
+test("vérificateur : un titre contenant une vraie formule est refusé", () => {
+  expect(checkCommand({ type: "write_text", id: "t", text: "Aire $\\frac{a}{b}$", style: "title" }, new Set())).toMatch(/write_formula/);
+});
+test("vérificateur : une commande TeX inconnue dans un texte est refusée", () => {
+  expect(checkCommand({ type: "write_text", id: "t", text: "voir \\fooBar", style: "note" }, new Set())).toMatch(/\\fooBar/);
+});
+test("vérificateur : un titre ou une note convertibles à la main passent", () => {
+  expect(checkCommand({ type: "write_text", id: "t", text: "Résoudre $x^2 = 4$", style: "title" }, new Set())).toBeNull();
+  expect(checkCommand({ type: "write_text", id: "t", text: "LTL : \\Box p", style: "keyword" }, new Set())).toBeNull();
+});
+test("vérificateur : une étape trop longue est refusée", () => {
+  expect(checkCommand({ type: "write_step", id: "s", number: 1, text: "a".repeat(121) }, new Set())).toMatch(/trop long.*121.*120/);
+  expect(checkCommand({ type: "write_step", id: "s", number: 1, text: "a".repeat(120) }, new Set())).toBeNull();
+});
+test("vérificateur : titre, mot-clé et note trop longs sont refusés", () => {
+  expect(checkCommand({ type: "write_text", id: "t", text: "a".repeat(71), style: "title" }, new Set())).toMatch(/trop long/);
+  expect(checkCommand({ type: "write_text", id: "t", text: "a".repeat(51), style: "keyword" }, new Set())).toMatch(/trop long/);
+  expect(checkCommand({ type: "highlight", targetId: "s", kind: "circle", note: "a".repeat(121) }, new Set(["s"]))).toMatch(/trop long/);
+});
+test("vérificateur : un code de plus de 20 lignes est refusé", () => {
+  expect(checkCommand({ type: "write_code", id: "c", code: "x\n".repeat(21).trim(), language: "python" }, new Set())).toMatch(/trop long/);
+  expect(checkCommand({ type: "write_code", id: "c", code: "x\n".repeat(20).trim(), language: "python" }, new Set())).toBeNull();
+});
