@@ -10,10 +10,15 @@ const SYMBOLS: Record<string, string> = {
   Rightarrow: "⇒", implies: "⇒", Leftarrow: "⇐", Leftrightarrow: "⇔", iff: "⇔",
   land: "∧", wedge: "∧", lor: "∨", vee: "∨", neg: "¬", lnot: "¬", forall: "∀", exists: "∃", nexists: "∄",
   top: "⊤", bot: "⊥", models: "⊨", vdash: "⊢", Box: "□", square: "□", Diamond: "◇", diamond: "◇", lozenge: "◊", Circle: "○", bigcirc: "○", circ: "∘",
+  diamondsuit: "◇", blacksquare: "■", triangle: "△", bullet: "•", star: "⋆", ast: "∗",
+  bigwedge: "⋀", bigvee: "⋁", oplus: "⊕", otimes: "⊗", rightsquigarrow: "⇝",
+  longrightarrow: "⟶", longleftarrow: "⟵", Longrightarrow: "⟹", Longleftarrow: "⟸", longleftrightarrow: "⟷", Longleftrightarrow: "⟺",
+  uparrow: "↑", downarrow: "↓", nearrow: "↗", searrow: "↘", langle: "⟨", rangle: "⟩", mid: "∣", parallel: "∥", perp: "⊥", angle: "∠",
   // ensembles et relations
   in: "∈", notin: "∉", ni: "∋", subset: "⊂", subseteq: "⊆", supset: "⊃", supseteq: "⊇", cup: "∪", cap: "∩",
   emptyset: "∅", varnothing: "∅", setminus: "∖", times: "×", cdot: "·", div: "÷", pm: "±", mp: "∓",
   leq: "≤", le: "≤", geq: "≥", ge: "≥", neq: "≠", ne: "≠", approx: "≈", equiv: "≡", sim: "∼", propto: "∝",
+  subsetneq: "⊊", simeq: "≃", cong: "≅", ll: "≪", gg: "≫", leqslant: "⩽", geqslant: "⩾", vdots: "⋮", ddots: "⋱", ell: "ℓ", hbar: "ℏ", aleph: "ℵ",
   infty: "∞", partial: "∂", nabla: "∇", dots: "…", ldots: "…", cdots: "⋯", prime: "′", degree: "°",
   // lettres grecques
   alpha: "α", beta: "β", gamma: "γ", delta: "δ", epsilon: "ε", varepsilon: "ε", zeta: "ζ", eta: "η", theta: "θ",
@@ -52,7 +57,7 @@ function scripts(s: string): string {
 /** Convertit les commandes connues ; renvoie aussi s'il reste des commandes inconnues. */
 function symbols(s: string): string {
   return s
-    .replace(/\\(?:text|mathrm|mathbf|mathit|textbf|textit|operatorname)\{([^{}]*)\}/g, "$1")
+    .replace(/\\(?:text|mathrm|mathbf|mathit|mathcal|mathsf|mathtt|boldsymbol|textbf|textit|textsf|texttt|operatorname)\{([^{}]*)\}/g, "$1")
     .replace(/\\mathbb\{([A-Z])\}/g, (m, l: string) => BLACKBOARD[l] ?? m)
     .replace(/\\([{}%&#_ ])/g, "$1")
     .replace(/\\[,;:!]/g, " ")

@@ -83,3 +83,7 @@ test("une étape avec une vraie formule (fraction) reste rendue en formule", asy
   const r = await renderCommand({ type: "write_step", id: "s", number: 1, text: "On a $\\frac{a}{b}$" }, ctx);
   expect(r.elements.some((e: any) => e.type === "image")).toBe(true);
 });
+test("l'étape \\diamondsuit vue en vrai reste écrite à la main, comme les autres", async () => {
+  const r = await renderCommand({ type: "write_step", id: "s", number: 2, text: "$\\diamondsuit p$ : $p$ vrai un jour (futur)" }, ctx);
+  expect(r.elements.some((e: any) => e.type === "image")).toBe(false);
+});

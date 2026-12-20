@@ -29,3 +29,9 @@ test("titre ou note : même les maths entre $ simples sont écrites à la main",
 test("un exposant non convertible garde la formule TeX", () => {
   expect(toHandwritten("$e^{i\\pi}$")).toBe("$e^{i\\pi}$");
 });
+test("symboles LTL et courants écrits à la main (dont \\diamondsuit vu en vrai)", () => {
+  expect(toHandwritten("$\\diamondsuit p$ : $p$ vrai un jour (futur)")).toBe("◇ p : p vrai un jour (futur)");
+  expect(toHandwritten("$p \\mathcal{U} q$")).toBe("p U q");
+  expect(toHandwritten("$\\bigwedge_i p_i \\Longrightarrow q$")).toBe("⋀ᵢ pᵢ ⟹ q");
+  expect(toHandwritten("$a \\cong b, x \\mapsto y, \\langle s \\rangle, \\bullet$")).toBe("a ≅ b, x ↦ y, ⟨ s ⟩, •");
+});
