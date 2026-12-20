@@ -8,6 +8,7 @@ import type { BoardCommand, BoardItem } from "../board/types.ts";
 import { LiveSession, type LiveEvent } from "../live/session.ts";
 import { DrawQueue } from "../sync/drawQueue.ts";
 import { toJpegBase64, toThumbnail } from "./image.ts";
+import { CONTINUE_AFTER_MS, CONTINUE_PROMPT, shouldContinue } from "./continuation.ts";
 import { SessionSlot } from "./sessionSlot.ts";
 import { checkCommand } from "./toolGate.ts";
 import { initialTranscript, transcriptReducer, type ChatMessage } from "./transcript.ts";
@@ -66,6 +67,13 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     lastImage: "",
     /** Changements de clé automatiques d'affilée, remis à zéro dès que le prof répond. */
     keySwitches: 0,
+    /** Texte dit par le prof pendant son dernier tour, pour savoir s'il a fini (question finale). */
+    turnText: "",
+    turnDone: false,
+    /** Relances automatiques depuis la dernière question de l'élève. */
+    autoContinues: 0,
+    /** Change à chaque signe de vie (voix du prof, élève, interruption) : annule une relance prévue. */
+    activity: 0,
     interruptedUntil: 0,
     connected: false,
     statusShown: "idle" as TutorStatus,
@@ -85,11 +93,41 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     };
   }, []);
 
+  /**
+   * Le prof a fini son tour : s'il s'est arrêté sans poser de question, son explication n'est pas
+   * finie. On attend la fin de sa voix puis un court silence, et on le relance (message invisible).
+   */
+  const scheduleContinue = useCallback(() => {
+    const s = r.current;
+    const seen = s.activity;
+    const check = () => {
+      if (s.activity !== seen || !s.slot.current) return;
+      if (s.player?.isPlaying()) {
+        window.setTimeout(check, 250);
+        return;
+      }
+      window.setTimeout(() => {
+        const session = s.slot.current;
+        if (s.activity !== seen || !session || s.player?.isPlaying()) return;
+        if (!shouldContinue(s.turnText, s.autoContinues)) return;
+        s.autoContinues++;
+        trace(s.player, "autoContinue", String(s.autoContinues));
+        session.sendText(CONTINUE_PROMPT);
+      }, CONTINUE_AFTER_MS);
+    };
+    window.setTimeout(check, 250);
+  }, []);
+
   const handleEvent = useCallback((e: LiveEvent) => {
     const s = r.current;
     trace(s.player, e.type, e.type === "toolCall" ? e.calls.map((c) => c.name + ":" + String((c.args as { id?: string; target_id?: string })?.id ?? (c.args as { target_id?: string })?.target_id ?? "")).join(",") : e.type === "audio" ? String(e.data.length) : "text" in e ? e.text : e.type === "closed" ? e.reason : e.type === "error" ? e.message : "");
     switch (e.type) {
       case "audio":
+        s.activity++;
+        if (s.turnDone) {
+          s.turnText = "";
+          s.turnDone = false;
+        }
         if (s.awaitingAudio) {
           setLatencyMs(Math.round(performance.now() - s.questionAt));
           s.awaitingAudio = false;
@@ -124,18 +162,24 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
         s.pendingIds = [];
         engineRef.current?.cancelPending();
         s.interruptedUntil = performance.now() + INTERRUPTED_MS;
+        s.activity++;
         dispatch({ type: "interrupted" });
         break;
       case "inputTranscript":
         dispatch({ type: "chunk", role: "user", text: e.text });
+        s.activity++;
+        s.autoContinues = 0;
         s.questionAt = performance.now();
         s.awaitingAudio = true;
         break;
       case "outputTranscript":
         dispatch({ type: "chunk", role: "prof", text: e.text });
+        s.turnText += e.text;
         break;
       case "turnComplete":
         dispatch({ type: "turnEnd" });
+        s.turnDone = true;
+        scheduleContinue();
         break;
       case "closed":
       case "error":
@@ -163,7 +207,7 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
         s.statusShown = "error";
         break;
     }
-  }, [boardSummary]);
+  }, [boardSummary, scheduleContinue]);
 
   /** Change de clé puis rouvre la session ; renvoie la question restée sans réponse. */
   const switchKey = useCallback(async (keyId: string, failure: KeyFailure, reason: string) => {
@@ -289,6 +333,8 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     r.current.awaitingAudio = true;
     r.current.lastQuestion = t;
     r.current.lastImage = "";
+    r.current.autoContinues = 0;
+    r.current.activity++;
     trace(r.current.player, "question", t);
     session.sendText(t);
   }, [ensureSession]);
@@ -312,6 +358,8 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     r.current.awaitingAudio = true;
     r.current.lastQuestion = question;
     r.current.lastImage = jpeg;
+    r.current.autoContinues = 0;
+    r.current.activity++;
     trace(r.current.player, "question", "[image] " + question);
     session.sendImage(jpeg);
     session.sendText(question);
@@ -337,6 +385,8 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     s.queue?.clear();
     s.pendingIds = [];
     s.awaitingAudio = false;
+    s.activity++;
+    s.turnText = "";
     setError(null);
     setLatencyMs(null);
     setStatus("idle");

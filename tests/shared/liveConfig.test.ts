@@ -30,3 +30,8 @@ test("le prompt impose d'écrire régulièrement, y compris pour une notion et p
   expect(SYSTEM_PROMPT).toMatch(/exemple.*au tableau/i);
   expect(SYSTEM_PROMPT).not.toMatch(/ne reçoit que/);
 });
+test("le prompt fait aller au bout de l'explication et finir par une seule question", () => {
+  expect(SYSTEM_PROMPT).toMatch(/jusqu'au bout/);
+  expect(SYSTEM_PROMPT).toMatch(/Termine toujours ton tour par une question/);
+  expect(SYSTEM_PROMPT).not.toMatch(/pose-lui parfois|Pose parfois une petite question/);
+});
