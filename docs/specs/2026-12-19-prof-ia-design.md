@@ -7,6 +7,7 @@ Date : 2026-12-19 · Source : `cahier_des_charges_assistant_ia.md` · Maquette v
 > - **Voix** (`gemini-4-live`, sans outil) : lit mot pour mot chaque phrase reçue (« DIS : … »).
 > - **Une seule IA répond** : le cerveau. La voix ne dit rien d'elle-même (ses réponses spontanées au micro ne sont ni jouées ni affichées). Une leçon n'écrase jamais les éléments des précédentes (`FreshIds`).
 > - **`LessonPlayer`** (navigateur) : dessine et fait dire un temps après l'autre. Un bruit met en pause puis la phrase est redite ; une nouvelle question remplace la leçon ; « arrête » l'annule.
+> - `gemini-3.8-live-extended-thinking` seul (voix, réflexion et tableau), essayé 3 fois le 20/12/2026 avec une clé gratuite : il rend la main avec `interactionStatus: IN_PROGRESS`, réfléchit en arrière-plan, puis annonce souvent une « erreur système » (2 premières questions sur 2, 10 à 33 s) ; au mieux un titre au tableau. Écarté.
 > - Approches écartées : réflexion plus forte en Live (essayée) ; outil « demander au cerveau » appelé par la voix (dépend encore de ses appels d'outils).
 
 ## 1. Intention
