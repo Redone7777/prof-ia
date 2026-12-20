@@ -1,4 +1,4 @@
-// Leçon de bout en bout avec une fausse voix et un faux cerveau : node scripts/e2e-lecon.mjs
+// Leçon de bout en bout avec une fausse voix et un faux cerveau : node scripts/e2e-lecon.mjs [dossier captures]
 // Serveur Vite à part, /api et WebSocket Gemini simulés : aucune séance enregistrée, aucun quota consommé.
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -34,12 +34,12 @@ async function scene(brain, { deadSessions = 0 } = {}) {
   page.on("pageerror", (e) => check(false, `erreur de page : ${e.message}`));
   const prompts = [], heard = [], setups = [];
   let socket;
-  await page.route((url) => url.pathname.startsWith("/api/"), (route) => {
+  await page.route((url) => url.pathname.startsWith("/api/"), async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/api/token") return route.fulfill({ json: { token: "auth_tokens/faux", model: "gemini-4-live", keyId: "faux" } });
     if (path === "/api/lesson") {
       prompts.push(route.request().postDataJSON().prompt);
-      const beats = brain(prompts.at(-1), prompts.length);
+      const beats = await brain(prompts.at(-1), prompts.length);
       return beats ? route.fulfill({ contentType: "text/plain", body: JSON.stringify(beats) }) : route.fulfill({ status: 503, json: { error: "429 RESOURCE_EXHAUSTED" } });
     }
     if (path.endsWith("/failed")) return route.fulfill({ json: { ok: true, next: true } });
@@ -124,6 +124,20 @@ async function oral() {
   check(s.prompts.length === 1 && s.spoken().length === 1, "« merci » à l'oral : une seule IA répond");
 }
 
+async function thinking() {
+  let answer;
+  const s = await scene(() => new Promise((r) => { answer = () => r([beat("Un.")]); }));
+  const chat = s.page.getByTestId("messages").getByText("Le prof réfléchit");
+  const board = s.page.locator(".board").getByText("Le prof réfléchit");
+  check(!(await chat.isVisible()), "réflexion : rien tant qu'aucune question n'est posée");
+  await s.ask("Explique");
+  const ack = () => s.page.getByTestId("messages").innerText().then((t) => ACKS.some((a) => t.includes(a)));
+  check(await until(async () => (await ack()) && (await chat.isVisible()) && (await board.isVisible())), "réflexion : visible dans la conversation et sur le tableau");
+  if (process.argv[2]) await s.page.screenshot({ path: join(process.argv[2], "reflexion.png") });
+  answer();
+  check(await until(async () => s.spoken().length === 1 && !(await chat.isVisible()) && !(await board.isVisible())), "réflexion : disparaît quand l'explication commence");
+}
+
 async function stop() {
   const s = await scene(() => [beat("Un."), beat("Deux."), beat("Trois.")]);
   s.live.mute = (t) => t === "DIS : Deux.";
@@ -177,7 +191,7 @@ try {
   await vite.listen();
   browser = await chromium.launch({ channel: "msedge", args: ["--autoplay-policy=no-user-gesture-required", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
   await written(); // seul d'abord : Vite prépare ses dépendances au premier chargement
-  await Promise.all([oral(), stop(), noise(), keySwitch(), keySwitchMic(), broken()]);
+  await Promise.all([oral(), thinking(), stop(), noise(), keySwitch(), keySwitchMic(), broken()]);
 } finally {
   await browser?.close();
   await vite.close();

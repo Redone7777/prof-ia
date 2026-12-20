@@ -9,6 +9,7 @@ import { SeancesMenu } from "./ui/SeancesMenu.tsx";
 import { KeysMenu } from "./ui/KeysMenu.tsx";
 import { useSeances } from "./seances/useSeances.ts";
 import { Sidebar } from "./ui/Sidebar.tsx";
+import { Thinking } from "./ui/Thinking.tsx";
 
 const params = new URLSearchParams(location.search);
 /** Décalage de la synchro tableau/voix en ms (?sync=150 retarde les dessins). */
@@ -39,6 +40,7 @@ function TutorPage() {
         <div className="stage">
           <section className="board" aria-label="Tableau blanc">
             <Board onEngine={onEngine} />
+            {tutor.thinking && <Thinking className="thinking-board" />}
             {tutor.pendingDraws > 0 && (
               <div className="queue-chip">
                 File de dessins : {tutor.pendingDraws} en attente de la voix
@@ -64,7 +66,7 @@ function TutorPage() {
             onSendImage={(f, text) => void tutor.sendImage(f, text)}
           />
         </div>
-        <Sidebar messages={tutor.messages} items={tutor.boardItems} />
+        <Sidebar messages={tutor.messages} items={tutor.boardItems} thinking={tutor.thinking} />
       </main>
     </div>
   );

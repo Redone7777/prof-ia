@@ -1,12 +1,13 @@
 import { useEffect, useRef } from "react";
 import type { BoardItem } from "../board/types.ts";
 import type { ChatMessage } from "../tutor/useTutor.ts";
+import { Thinking } from "./Thinking.tsx";
 
-export function Sidebar({ messages, items }: { messages: ChatMessage[]; items: BoardItem[] }) {
+export function Sidebar({ messages, items, thinking }: { messages: ChatMessage[]; items: BoardItem[]; thinking: boolean }) {
   const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
-  }, [messages]);
+  }, [messages, thinking]);
 
   return (
     <aside className="sidebar" aria-label="Conversation">
@@ -23,6 +24,7 @@ export function Sidebar({ messages, items }: { messages: ChatMessage[]; items: B
             {m.text && <p>{m.text}</p>}
           </div>
         ))}
+        {thinking && <Thinking className="thinking-chat" />}
       </div>
       <div className="board-state" data-testid="items">
         <h2>Ce que le prof voit du tableau</h2>

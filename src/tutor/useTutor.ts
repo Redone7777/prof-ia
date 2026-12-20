@@ -57,6 +57,8 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
   const [micOn, setMicOn] = useState(false);
   const [boardItems, setBoardItems] = useState<BoardItem[]>([]);
   const [pendingDraws, setPendingDraws] = useState(0);
+  /** Le cerveau prépare la réponse : rien n'en a encore été dit. */
+  const [thinking, setThinking] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const engineRef = useRef(engine);
@@ -350,10 +352,11 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
       const s = r.current;
       s.queue?.tick();
       setPendingDraws((s.queue?.pending ?? 0) + (engineRef.current?.pending ?? 0));
+      setThinking(s.lesson?.preparing ?? false);
       if (s.connected) {
         const next: TutorStatus = performance.now() < s.interruptedUntil
           ? "interrupted"
-          : s.player?.isPlaying() ? "explaining" : s.lesson?.preparing ? "preparing" : s.lesson?.active ? "explaining" : "listening";
+          : s.lesson?.preparing ? "preparing" : s.player?.isPlaying() || s.lesson?.active ? "explaining" : "listening";
         if (next !== s.statusShown) {
           s.statusShown = next;
           setStatus(next);
@@ -500,5 +503,5 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     return s.player?.isPlaying() ? s.player.level() : (s.mic?.active?.level() ?? 0);
   }, []);
 
-  return { status, messages: transcript.messages, latencyMs, micOn, boardItems, pendingDraws, error, toggleMic, sendText, sendImage, reconnect, switchSeance, level };
+  return { status, messages: transcript.messages, latencyMs, micOn, boardItems, pendingDraws, thinking, error, toggleMic, sendText, sendImage, reconnect, switchSeance, level };
 }
