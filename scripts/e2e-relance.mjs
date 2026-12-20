@@ -23,12 +23,16 @@ async function scene(reply) {
     const path = new URL(route.request().url()).pathname;
     return route.fulfill({ json: path === "/api/token" ? { token: "auth_tokens/faux", model: "gemini-live-1", keyId: "faux" } : route.request().method() === "GET" ? [] : { ok: true } });
   });
-  const received = [];
+  const received = [], setups = [], toolResponses = [];
   await page.routeWebSocket(/generativelanguage/, (ws) => {
     const send = (m) => ws.send(JSON.stringify(m));
     ws.onMessage((raw) => {
       const m = JSON.parse(String(raw));
-      if (m.setup) return send({ setupComplete: {} });
+      if (m.setup) {
+        setups.push(m.setup);
+        return send({ setupComplete: {} });
+      }
+      for (const r of m.toolResponse?.functionResponses ?? []) toolResponses.push(r);
       const text = m.realtimeInput?.text;
       if (text === undefined) return;
       received.push(text);
@@ -41,7 +45,7 @@ async function scene(reply) {
     await page.getByRole("textbox", { name: /question/i }).or(page.getByPlaceholder(/question/i)).first().fill(text);
     await page.getByRole("button", { name: "Envoyer" }).click();
   };
-  return { page, received, ask };
+  return { page, received, setups, toolResponses, ask };
 }
 const say = (text) => [
   { serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: "audio/pcm;rate=24000", data: SILENCE } }] } } },
@@ -56,13 +60,15 @@ try {
 
   // 1. Le prof récite ses outils : rappel à l'ordre, puis le tableau se remplit vraiment.
   {
-    const { page, received, ask } = await scene((text, n) => n === 1
+    const { page, received, setups, toolResponses, ask } = await scene((text, n) => n === 1
       ? [...say("Un index évite de tout lire.\n\n*calls write_text*\n\nSans index, c'est long. Tu veux un exemple ?"), end]
       : [{ toolCall: { functionCalls: [{ id: "1", name: "write_code", args: { id: "c", code: "CREATE INDEX idx_user ON users(email);", language: "sql" } }] } }, ...say("Voilà la commande. Tu veux essayer ?"), end]);
     await ask("Explique les index");
     await page.waitForFunction(() => window.__engine.items().length > 0, null, { timeout: 15000 }).catch(() => {});
     check(received.length === 2 && received[1].includes("Rien ne s'est écrit"), "outils récités → rappel à l'ordre");
     check((await items(page)).join() === "write_code", "le code arrive au tableau");
+    check(setups[0]?.generationConfig?.thinkingConfig?.thinkingLevel === "MEDIUM", "réflexion MEDIUM demandée à l'ouverture");
+    check(toolResponses.length === 1 && !("scheduling" in toolResponses[0]), "réponse d'outil sans scheduling (interdit avec la réflexion)");
     const chat = await page.locator("body").innerText();
     check(!/calls write_text/.test(chat) && chat.includes("Sans index, c'est long."), "conversation sans « *calls … * »");
     await page.waitForTimeout(2500); // absence d'événement : il faut laisser passer le délai de relance

@@ -1,4 +1,4 @@
-import { FunctionResponseScheduling, GoogleGenAI, type LiveServerMessage, type Session } from "@google/genai";
+import { GoogleGenAI, type LiveServerMessage, type Session } from "@google/genai";
 import { buildLiveConfig } from "../../shared/liveConfig.ts";
 
 export type LiveEvent =
@@ -83,9 +83,7 @@ export class LiveSession {
   }
 
   respondToTools(responses: { id: string; name: string; response: Record<string, unknown> }[]): void {
-    this.session.sendToolResponse({
-      functionResponses: responses.map((r) => ({ ...r, scheduling: FunctionResponseScheduling.WHEN_IDLE })),
-    });
+    this.session.sendToolResponse({ functionResponses: responses });
   }
 
   close(): void {
