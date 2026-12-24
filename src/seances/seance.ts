@@ -46,10 +46,11 @@ export async function deleteSeance(id: string): Promise<void> {
 /**
  * Faut-il enregistrer la séance ? Renvoie la nouvelle signature si oui, null sinon :
  * pas de séance vide, pas pendant que le prof écrit encore, pas si rien n'a changé.
+ * `elements` : tout ce qui est au tableau, y compris ce que l'élève a dessiné lui-même.
  */
-export function saveDecision(messages: ChatMessage[], items: BoardItem[], pendingDraws: number, lastSignature: string | null): string | null {
-  if (messages.length === 0 && items.length === 0) return null;
+export function saveDecision(messages: ChatMessage[], items: BoardItem[], pendingDraws: number, lastSignature: string | null, elements: { id: string; version: number }[] = []): string | null {
+  if (messages.length === 0 && items.length === 0 && elements.length === 0) return null;
   if (pendingDraws > 0) return null;
-  const signature = JSON.stringify([messages, items.map((i) => [i.id, i.summary, i.box])]);
+  const signature = JSON.stringify([messages, items.map((i) => [i.id, i.summary, i.box]), elements.map((e) => `${e.id}:${e.version}`)]);
   return signature === lastSignature ? null : signature;
 }

@@ -15,11 +15,14 @@ interface TutorView {
   switchSeance(messages: ChatMessage[]): void;
 }
 
+/** Version du tableau : change à chaque dessin, du prof ou de l'élève. */
+export type SceneVersion = number;
+
 /**
  * Séances de révision : la séance courante s'enregistre toute seule ; on peut en commencer
  * une nouvelle (tableau vierge) ou rouvrir une ancienne avec son tableau et sa conversation.
  */
-export function useSeances(engine: BoardEngine | null, tutor: TutorView) {
+export function useSeances(engine: BoardEngine | null, tutor: TutorView, sceneVersion: SceneVersion) {
   const [list, setList] = useState<SeanceInfo[]>([]);
   const [currentId, setCurrentId] = useState(newSeanceId);
   const [error, setError] = useState<string | null>(null);
@@ -46,7 +49,7 @@ export function useSeances(engine: BoardEngine | null, tutor: TutorView) {
   const save = useCallback(async (force = false) => {
     const { engine: e, tutor: t } = latest.current;
     if (!e || removing.current === meta.current.id) return;
-    const signature = saveDecision(t.messages, t.boardItems, force ? 0 : t.pendingDraws, meta.current.lastSignature);
+    const signature = saveDecision(t.messages, t.boardItems, force ? 0 : t.pendingDraws, meta.current.lastSignature, e.versions());
     if (!signature) return;
     meta.current.lastSignature = signature;
     try {
@@ -71,7 +74,14 @@ export function useSeances(engine: BoardEngine | null, tutor: TutorView) {
   useEffect(() => {
     const timer = setTimeout(() => void save(), AUTOSAVE_MS);
     return () => clearTimeout(timer);
-  }, [tutor.messages, tutor.boardItems, tutor.pendingDraws, save]);
+  }, [tutor.messages, tutor.boardItems, tutor.pendingDraws, sceneVersion, save]);
+
+  // Onglet fermé ou caché : on enregistre tout de suite, sans attendre le délai.
+  useEffect(() => {
+    const now = () => { if (document.visibilityState === "hidden") void save(true); };
+    document.addEventListener("visibilitychange", now);
+    return () => document.removeEventListener("visibilitychange", now);
+  }, [save]);
 
   /** Tableau vierge et conversation vide, sous un nouvel id. */
   const blank = useCallback(() => {
@@ -115,7 +125,7 @@ export function useSeances(engine: BoardEngine | null, tutor: TutorView) {
       const s = await loadSeance(id);
       t.switchSeance(s.messages);
       e.restore(s.board as BoardSnapshot);
-      meta.current = { id: s.id, createdAt: s.createdAt, lastSignature: saveDecision(s.messages, e.items(), 0, null) };
+      meta.current = { id: s.id, createdAt: s.createdAt, lastSignature: saveDecision(s.messages, e.items(), 0, null, e.versions()) };
       setCurrentId(s.id);
       setError(null);
     } catch (err) {

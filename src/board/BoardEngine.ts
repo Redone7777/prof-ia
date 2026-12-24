@@ -216,6 +216,11 @@ export class BoardEngine {
     return [...this.deps.api.getSceneElements()] as unknown as El[];
   }
 
+  /** Éléments visibles, avec leur version : change dès que le prof ou l'élève dessine, déplace ou efface. */
+  versions(): { id: string; version: number }[] {
+    return this.scene().filter((e) => !e.isDeleted).map((e) => ({ id: e.id, version: e.version }));
+  }
+
   snapshot(): BoardSnapshot {
     this.animator.finishAll();
     return {

@@ -1,7 +1,7 @@
 import { convertToExcalidrawElements, Excalidraw } from "@excalidraw/excalidraw";
 import "@excalidraw/excalidraw/index.css";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { BoardEngine } from "../board/BoardEngine.ts";
 import { FONT } from "../board/render.ts";
 
@@ -17,8 +17,22 @@ async function loadBoardFonts() {
   await Promise.race([Promise.all([document.fonts.load("20px Excalifont", "aé²"), document.fonts.load("20px \"Comic Shanns\"", "a")]), timeout]);
 }
 
-export function Board({ onEngine }: { onEngine: (engine: BoardEngine) => void }) {
+/** Somme des versions : change dès qu'un élément est ajouté, modifié ou effacé. */
+const versionOf = (elements: readonly { version: number }[]) => elements.reduce((sum, e) => sum + e.version, 0);
+/** Excalidraw signale chaque mouvement de souris : on ne prévient l'appli qu'une fois le geste fini. */
+const CHANGE_SETTLE_MS = 400;
+
+export function Board({ onEngine, onSceneChange }: { onEngine: (engine: BoardEngine) => void; onSceneChange?: (version: number) => void }) {
   const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
+  const change = useRef({ version: 0, timer: 0 });
+  const onChange = useCallback((elements: readonly { version: number }[]) => {
+    const version = versionOf(elements);
+    if (version === change.current.version) return;
+    change.current.version = version;
+    clearTimeout(change.current.timer);
+    change.current.timer = window.setTimeout(() => onSceneChange?.(version), CHANGE_SETTLE_MS);
+  }, [onSceneChange]);
+  useEffect(() => () => clearTimeout(change.current.timer), []);
 
   useEffect(() => {
     if (!api) return;
@@ -41,6 +55,7 @@ export function Board({ onEngine }: { onEngine: (engine: BoardEngine) => void })
     <div className="board-canvas">
       <Excalidraw
         excalidrawAPI={setApi}
+        onChange={onChange}
         langCode="fr-FR"
         initialData={{ appState: { viewBackgroundColor: "#ffffff", currentItemFontFamily: FONT.Excalifont } }}
         UIOptions={{ canvasActions: { loadScene: false, saveToActiveFile: false, export: false, saveAsImage: false } }}

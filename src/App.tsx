@@ -27,7 +27,8 @@ function TutorPage() {
     if (import.meta.env.DEV) (window as unknown as { __engine: BoardEngine }).__engine = e; // tests e2e sans Gemini
   }, []);
   const tutor = useTutor(engine, { syncOffsetMs: SYNC_OFFSET_MS });
-  const seances = useSeances(engine, tutor);
+  const [sceneVersion, setSceneVersion] = useState(0);
+  const seances = useSeances(engine, tutor, sceneVersion);
   const error = tutor.error ?? seances.error;
 
   return (
@@ -39,7 +40,7 @@ function TutorPage() {
       <main className="main">
         <div className="stage">
           <section className="board" aria-label="Tableau blanc">
-            <Board onEngine={onEngine} />
+            <Board onEngine={onEngine} onSceneChange={setSceneVersion} />
             {tutor.thinking && <Thinking className="thinking-board" />}
             {tutor.pendingDraws > 0 && (
               <div className="queue-chip">

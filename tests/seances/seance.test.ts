@@ -36,3 +36,11 @@ test("titre : sans question écrite (photo, ou rien), on prend le premier titre 
 test("titre : une photo envoyée sans texte ne donne pas un titre vide", () => {
   expect(seanceTitle([{ role: "user", text: "", image: "data:image/jpeg;base64,AAA" }, { role: "user", text: "Et l'exercice 3 ?" }])).toBe("Et l'exercice 3 ?");
 });
+test("enregistrement auto : un dessin de l'élève compte, même sans question", () => {
+  const rect = { id: "r1", version: 1 };
+  const sig = saveDecision([], [], 0, null, [rect]);
+  expect(sig).toBeTypeOf("string");
+  expect(saveDecision([], [], 0, sig, [rect])).toBeNull();
+  expect(saveDecision([], [], 0, sig, [{ ...rect, version: 2 }])).toBeTypeOf("string"); // déplacé ou modifié
+  expect(saveDecision([], [], 0, sig, [rect, { id: "r2", version: 1 }])).toBeTypeOf("string");
+});

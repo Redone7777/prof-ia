@@ -87,6 +87,32 @@ try {
   check((await titles()).length === 0, "la séance supprimée ne revient pas");
   await write("Séance C");
   check(await until(async () => (await titles()).join() === "Séance C"), "on peut continuer dans une nouvelle séance");
+
+  // Ce que l'élève dessine lui-même doit aussi être gardé.
+  const rectangles = () => page.evaluate(() => window.__engine.snapshot().elements.filter((e) => e.type === "rectangle").length);
+  const drawRect = async (x, y) => {
+    await page.locator("label:has([data-testid='toolbar-rectangle'])").click();
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 120, y + 80, { steps: 6 });
+    await page.mouse.up();
+  };
+  const savedRects = async () => {
+    const all = await Promise.all((await store.list()).map((s) => store.get(s.id)));
+    return all.map((s) => s.board.elements.filter((e) => e.type === "rectangle" && !e.isDeleted && !e.groupIds?.length).length);
+  };
+  await drawRect(600, 450);
+  if (out) await page.screenshot({ path: join(out, "seances-dessin.png") });
+  check(await rectangles() === 1, "dessin de l'élève : le rectangle est au tableau");
+  check(await until(async () => (await savedRects()).includes(1), 6000), "dessin de l'élève : il s'enregistre tout seul");
+  await menu();
+  await page.getByRole("button", { name: /^Nouvelle/ }).click();
+  check(await until(async () => (await rectangles()) === 0), "nouvelle séance : tableau vierge");
+  await drawRect(500, 350);
+  check(await until(async () => (await titles()).length === 2, 6000), "un dessin seul suffit à créer une séance");
+  await menu();
+  await row("Séance C").locator(".seances-row").click();
+  check(await until(async () => (await rectangles()) === 1), "rouvrir la séance : le dessin de l'élève revient");
 } catch (err) {
   check(false, err.message.split("\n")[0]);
 } finally {
