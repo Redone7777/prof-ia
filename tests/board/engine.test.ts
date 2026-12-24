@@ -250,3 +250,23 @@ test("le tableau prend la largeur visible : schémas plus larges, textes toujour
   await narrow.apply({ type: "draw_diagram", id: "g", direction: "LR", nodes, edges });
   expect(narrow.items()[0].box.width).toBeLessThanOrEqual(760);
 });
+
+test("ce que l'élève a dessiné lui-même : résumé pour le prof, et le prof écrit en dessous", async () => {
+  const api = fakeApi();
+  const e = new BoardEngine(deps(api));
+  await e.apply({ type: "write_text", id: "title", text: "Exercice", style: "title" });
+  expect(e.studentNotes()).toEqual([]);
+  const mine = [
+    { id: "u1", type: "text", text: "x = 3 ?", x: 60, y: 200, width: 80, height: 25, version: 1 },
+    { id: "u2", type: "rectangle", x: 40, y: 190, width: 200, height: 120, version: 1 },
+    { id: "u3", type: "freedraw", x: 300, y: 220, width: 50, height: 40, version: 1 },
+  ];
+  api.updateScene({ elements: [...api.getSceneElements(), ...mine] });
+  expect(e.studentNotes()).toEqual(["texte : x = 3 ?", "dessins : 1 rectangle, 1 trait à main levée"]);
+  await e.apply({ type: "write_step", id: "s1", number: 1, text: "Vérifions" });
+  expect(e.items().find((i) => i.id === "s1")!.box.y).toBeGreaterThanOrEqual(310);
+  const before = e.studentVersion();
+  expect(before).not.toBe("");
+  api.updateScene({ elements: api.getSceneElements().map((el: any) => (el.id === "u1" ? { ...el, text: "x = 4", version: 2 } : el)) });
+  expect(e.studentVersion()).not.toBe(before);
+});

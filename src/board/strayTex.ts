@@ -54,9 +54,33 @@ function scripts(s: string): string {
     .replace(/([_^])([a-z*])(?![A-Za-z])/g, (m, op: string, c: string) => script(c, op === "_" ? SUB : SUP) ?? m);
 }
 
+/** Accolades littérales (\{ \}) : mises de côté pendant la conversion, pour ne pas les confondre avec un groupe TeX. */
+const OPEN = "\u0001";
+const CLOSE = "\u0002";
+const hideBraces = (s: string) => s.replace(/\\\{/g, OPEN).replace(/\\\}/g, CLOSE);
+const showBraces = (s: string) => s.replace(/\u0001/g, "{").replace(/\u0002/g, "}");
+
+/** Argument d'une fraction ou d'une racine : un nombre, une lettre ou un symbole seul (\\pi) s'écrit tel quel, le reste entre parenthèses. */
+const atom = (x: string) => (/^(\d+([.,]\d+)?|[A-Za-z]|\\[a-zA-Z]+)$/.test(x.trim()) ? x.trim() : `(${x.trim()})`);
+
+/** Fractions et racines écrites à la main (« a/b », « √(x+1) »), en partant des plus imbriquées. */
+function structures(s: string): string {
+  let prev;
+  do {
+    prev = s;
+    s = s
+      .replace(/\\[dt]?frac\{([^{}]*)\}\{([^{}]*)\}/g, (_m, a: string, b: string) => `${atom(a)}/${atom(b)}`)
+      .replace(/\\sqrt\{([^{}]*)\}/g, (_m, a: string) => `√${atom(a)}`);
+  } while (s !== prev);
+  return s
+    .replace(/\\(?:left|right)(?![a-zA-Z])\.?\s*/g, "")
+    .replace(/\\q?quad\b/g, " ")
+    .replace(/\{,\}/g, ",");
+}
+
 /** Convertit les commandes connues ; renvoie aussi s'il reste des commandes inconnues. */
 function symbols(s: string): string {
-  return s
+  return structures(s)
     .replace(/\\(?:text|mathrm|mathbf|mathit|mathcal|mathsf|mathtt|boldsymbol|textbf|textit|textsf|texttt|operatorname)\{([^{}]*)\}/g, "$1")
     .replace(/\\mathbb\{([A-Z])\}/g, (m, l: string) => BLACKBOARD[l] ?? m)
     .replace(/\\([{}%&#_ ])/g, "$1")
@@ -90,9 +114,9 @@ export function toHandwritten(text: string): string {
   return text
     .split(/(\$[^$]+\$)/)
     .map((part) => {
-      if (!(part.startsWith("$") && part.endsWith("$") && part.length > 1)) return scripts(symbols(part));
-      const converted = scripts(symbols(part.slice(1, -1)));
-      return /[\\^_{}]/.test(converted) ? part : converted;
+      if (!(part.startsWith("$") && part.endsWith("$") && part.length > 1)) return showBraces(scripts(symbols(hideBraces(part))));
+      const converted = scripts(symbols(hideBraces(part.slice(1, -1)))).replace(/\s{2,}/g, " ").trim();
+      return /[\\^_{}]/.test(converted) ? part : showBraces(converted);
     })
     .join("");
 }

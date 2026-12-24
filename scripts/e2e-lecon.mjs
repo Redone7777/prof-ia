@@ -1,3 +1,4 @@
+import { writeFileSync } from "node:fs";
 // Leçon de bout en bout avec une fausse voix et un faux cerveau : node scripts/e2e-lecon.mjs [dossier captures]
 // Serveur Vite à part, /api et WebSocket Gemini simulés : aucune séance enregistrée, aucun quota consommé.
 import { tmpdir } from "node:os";
@@ -29,6 +30,7 @@ async function until(cond, ms = 15000) {
 
 /** Ouvre l'appli ; `brain(prompt, n)` renvoie les temps de la leçon, ou null si le cerveau est en panne. */
 async function scene(brain, { deadSessions = 0 } = {}) {
+  const bodies = [];
   const page = await browser.newPage({ viewport: { width: 1500, height: 900 } });
   page.on("pageerror", (e) => check(false, `erreur de page : ${e.message}`));
   const prompts = [], heard = [], setups = [];
@@ -38,6 +40,7 @@ async function scene(brain, { deadSessions = 0 } = {}) {
     if (path === "/api/token") return route.fulfill({ json: { token: "auth_tokens/faux", model: "gemini-4-live", keyId: "faux" } });
     if (path === "/api/lesson") {
       prompts.push(route.request().postDataJSON().prompt);
+      bodies.push(route.request().postDataJSON());
       const beats = await brain(prompts.at(-1), prompts.length);
       return beats ? route.fulfill({ contentType: "text/plain", body: JSON.stringify(beats) }) : route.fulfill({ status: 503, json: { error: "429 RESOURCE_EXHAUSTED" } });
     }
@@ -83,7 +86,7 @@ async function scene(brain, { deadSessions = 0 } = {}) {
   const spoken = () => heard.filter((t) => t.startsWith("DIS : ")).map((t) => t.slice(6));
   const items = () => page.evaluate(() => window.__engine.items().map((i) => i.id));
   const listening = (ms) => until(async () => (await page.getByTestId("status").getAttribute("data-status")) === "listening", ms);
-  return { listening, page, prompts, heard, setups, send, say, live, ask, spoken, items };
+  return { bodies, listening, page, prompts, heard, setups, send, say, live, ask, spoken, items };
 }
 
 async function written() {
@@ -212,6 +215,41 @@ async function fluid() {
   void t0;
 }
 
+async function studentDrawing() {
+  const s = await scene(() => [beat("Voyons ta réponse.", { tool: "write_step", args: { id: "s1", number: 1, text: "On vérifie" } })]);
+  const tool = (name) => s.page.locator(`label:has([data-testid='toolbar-${name}'])`).click();
+  await tool("rectangle");
+  await s.page.mouse.move(300, 250);
+  await s.page.mouse.down();
+  await s.page.mouse.move(520, 420, { steps: 6 });
+  await s.page.mouse.up();
+  await tool("text");
+  await s.page.mouse.click(330, 300);
+  await s.page.locator(".excalidraw-textEditorContainer textarea").waitFor();
+  await s.page.keyboard.type("x = 3 ?");
+  await s.page.keyboard.press("Escape");
+  check(await until(() => s.page.evaluate(() => window.__engine.studentNotes().includes("texte : x = 3 ?"))), "dessins de l'élève : le texte écrit au tableau est bien là");
+  await s.ask("C'est juste ?");
+  await until(() => s.bodies.length === 1);
+  const body = s.bodies[0] ?? {};
+  check(/x = 3 \?/.test(body.prompt ?? "") && /1 rectangle/.test(body.prompt ?? ""), "dessins de l'élève : le prof sait ce qu'il a écrit et dessiné");
+  check(typeof body.board === "string" && Buffer.from(body.board, "base64").subarray(0, 2).toString("hex") === "ffd8", "dessins de l'élève : le prof reçoit une image du tableau");
+  check(body.deep === true, "dessins de l'élève : le prof prend le temps de réfléchir");
+  check(await until(() => s.page.evaluate(() => window.__engine.items().some((i) => i.id === "s1"))), "dessins de l'élève : le prof écrit sa réponse");
+  const placed = await s.page.evaluate(() => {
+    const els = window.__engine.snapshot().elements;
+    const mine = els.filter((e) => !e.customData?.boardId);
+    const step = window.__engine.items().find((i) => i.id === "s1").box;
+    return { step: step.y, mine: Math.max(...mine.map((e) => e.y + e.height)) };
+  });
+  check(placed.step > placed.mine, `dessins de l'élève : le prof écrit en dessous, pas par-dessus (${Math.round(placed.step)} > ${Math.round(placed.mine)})`);
+  if (process.argv[2]) await s.page.screenshot({ path: join(process.argv[2], "dessin-eleve.png") });
+  if (process.argv[2] && body.board) writeFileSync(join(process.argv[2], "dessin-eleve-envoye.jpg"), Buffer.from(body.board, "base64"));
+  await s.ask("Et maintenant ?");
+  await until(() => s.bodies.length === 2);
+  check(s.bodies[1] && !s.bodies[1].board && /x = 3 \?/.test(s.bodies[1].prompt), "dessins inchangés : l'image n'est pas renvoyée, le résumé si");
+}
+
 async function noise() {
   const s = await scene(() => [beat("Un.", text("a", "A")), beat("Deux.")]);
   let cut = true;
@@ -251,7 +289,7 @@ try {
   await vite.listen();
   browser = await chromium.launch({ channel: "msedge", args: ["--autoplay-policy=no-user-gesture-required", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
   await written(); // seul d'abord : Vite prépare ses dépendances au premier chargement
-  await Promise.all([oral(), thinking(), stop(), fluid(), stopButton(), stopWhileThinking(), stopByVoice(), cutByWriting(), noise(), keySwitch(), keySwitchMic(), broken()]);
+  await Promise.all([oral(), thinking(), stop(), fluid(), studentDrawing(), stopButton(), stopWhileThinking(), stopByVoice(), cutByWriting(), noise(), keySwitch(), keySwitchMic(), broken()]);
 } finally {
   await browser?.close();
   await vite.close();

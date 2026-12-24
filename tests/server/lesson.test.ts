@@ -76,3 +76,13 @@ test("un modèle qui réfléchit n'est pas pris pour un modèle muet, et sa réf
   expect(await collect(streamLesson(makeClient, ["k1"], { prompt: "?", deep: true }, { firstTextMs: 25 }))).toBe("[{}]");
   expect(calls).toEqual([BRAIN_MODELS[0]]);
 });
+
+test("l'image du tableau (dessins de l'élève) part avec la photo et la question", async () => {
+  const b = brain(() => ["ok"]);
+  await collect(streamLesson(b.makeClient, ["k1"], { prompt: "Corrige", image: "PHOTO", board: "TABLEAU" }));
+  expect(b.calls[0].params.contents[0].parts).toEqual([
+    { inlineData: { data: "PHOTO", mimeType: "image/jpeg" } },
+    { inlineData: { data: "TABLEAU", mimeType: "image/jpeg" } },
+    { text: "Corrige" },
+  ]);
+});

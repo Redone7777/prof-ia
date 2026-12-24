@@ -95,3 +95,10 @@ test("snapshot / restore : la mise en page reprend exactement où elle en était
   expect(copy.get("b")).toEqual(l.get("b"));
   expect(copy.place("c", { width: 10, height: 10 }).box).toEqual(l.place("c", { width: 10, height: 10 }).box);
 });
+
+test("le prof écrit sous ce que l'élève a dessiné, pas par-dessus", () => {
+  const l = new Layout();
+  l.place("a", { width: 100, height: 50 }); // y 40 → 90
+  expect(l.place("b", { width: 100, height: 50 }, 300).box.y).toBe(300 + 28);
+  expect(l.place("c", { width: 100, height: 50 }, 100).box.y).toBe(328 + 50 + 28); // dessin plus haut : rien ne change
+});

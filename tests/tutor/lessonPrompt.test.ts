@@ -30,3 +30,11 @@ test("rappel juste avant la question : la réponse s'écrit aussi au tableau, m�
   expect(p).toMatch(/au tableau[^\n]*même si[^\n]*déjà/);
   expect(p.endsWith("Et après ?")).toBe(true);
 });
+
+test("ce que l'élève a écrit ou dessiné lui-même est transmis, avec l'image du tableau", () => {
+  const p = ask({ student: ["texte : x = 3 ?", "dessins : 1 rectangle"], hasBoardImage: true });
+  expect(p).toContain("x = 3 ?");
+  expect(p).toMatch(/l'élève a (écrit|dessiné)[^\n]*lui-même/i);
+  expect(p).toMatch(/image du tableau/i);
+  expect(ask({})).not.toMatch(/lui-même/);
+});

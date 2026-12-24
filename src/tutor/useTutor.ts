@@ -81,6 +81,8 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     thinking: null as AbortController | null,
     /** Dernière image de la séance : le cerveau la revoit à chaque question. */
     lastImage: "",
+    /** Dessins de l'élève déjà montrés au prof : l'image du tableau n'est renvoyée que s'ils ont changé. */
+    studentSeen: "",
     /** Question en train d'être entendue, et la dernière envoyée au cerveau (si la transcription continue). */
     heard: "",
     heardAt: 0,
@@ -162,15 +164,28 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     s.ids = new FreshIds([...(engineRef.current?.items() ?? []).map((i) => i.id), ...s.pendingIds]);
     s.lastSaid = "";
     trace(s.player, "think", question);
+    // Ce que l'élève a dessiné lui-même : résumé à chaque question, image seulement s'il a changé quelque chose.
+    const engine = engineRef.current;
+    const student = engine?.studentNotes() ?? [];
+    const version = engine?.studentVersion() ?? "";
+    let boardImage = "";
+    if (engine && version && version !== s.studentSeen) {
+      s.studentSeen = version;
+      const blob = await engine.studentImage().catch(() => null);
+      if (blob) boardImage = await toJpegBase64(blob, 1280).catch(() => "");
+      if (s.thinking !== thinking) return;
+    }
     const prompt = buildLessonPrompt({
       question,
       messages: messagesRef.current,
-      board: (engineRef.current?.items() ?? []).map((i) => `${i.id} : ${i.summary}`),
+      board: (engine?.items() ?? []).map((i) => `${i.id} : ${i.summary}`),
       remaining,
       hasImage: s.lastImage !== "",
+      student,
+      hasBoardImage: boardImage !== "",
     });
     try {
-      const count = await fetchLesson({ prompt, deep: needsDeepThinking(question, s.lastImage !== ""), ...(s.lastImage ? { image: s.lastImage } : {}) }, thinking.signal, (beat) => {
+      const count = await fetchLesson({ prompt, deep: needsDeepThinking(question, s.lastImage !== "" || boardImage !== ""), ...(s.lastImage ? { image: s.lastImage } : {}), ...(boardImage ? { board: boardImage } : {}) }, thinking.signal, (beat) => {
         if (s.thinking !== thinking) return;
         trace(s.player, "beat", beat.say);
         lesson.add(beat);

@@ -24,7 +24,7 @@ import { toHandwritten } from "../../src/board/strayTex.ts";
 test("titre ou note : même les maths entre $ simples sont écrites à la main", () => {
   expect(toHandwritten("Résoudre $x^2 - 5x + 6 = 0$")).toBe("Résoudre x² - 5x + 6 = 0");
   expect(toHandwritten("LTL : \\Box p \\to \\Diamond q")).toBe("LTL : □ p → ◇ q");
-  expect(toHandwritten("Aire $\\frac{a}{b}$")).toBe("Aire $\\frac{a}{b}$");
+  expect(toHandwritten("Aire $\\frac{a}{b}$")).toBe("Aire a/b");
 });
 test("un exposant non convertible garde la formule TeX", () => {
   expect(toHandwritten("$e^{i\\pi}$")).toBe("$e^{i\\pi}$");
@@ -38,4 +38,14 @@ test("symboles LTL et courants écrits à la main (dont \\diamondsuit vu en vrai
 test("sosies des symboles que la police du tableau dessine mal (∞ → °, ≠ → tiret, √ → Ã…)", () => {
   expect(boardGlyphs("x ≠ 0, ∞, √2, ∫ f, a ↔ b")).toBe("x ≭ 0, ꝏ, ⎷2, ʃ f, a ⟷ b");
   expect(boardGlyphs("x → +∞ ⇔ ok")).toBe("x → +ꝏ ⇔ ok");
+});
+
+test("maths courantes écrites à la main, comme au tableau : accolades d'ensemble, fractions, racines", () => {
+  expect(toHandwritten("$A \\cap B = \\{(3,4), (4,3)\\}$, soit $2$ issues")).toBe("A ∩ B = {(3,4), (4,3)}, soit 2 issues"); // vu en vrai
+  expect(toHandwritten("$P(A \\mid B) = \\frac{2}{11} \\approx 18{,}2\\%$")).toBe("P(A ∣ B) = 2/11 ≈ 18,2%");
+  expect(toHandwritten("$x = \\frac{-b + 1}{2a}$")).toBe("x = (-b + 1)/(2a)");
+  expect(toHandwritten("$\\dfrac{\\frac{1}{2}}{3}$")).toBe("(1/2)/3");
+  expect(toHandwritten("$\\sqrt{2}$ et $\\sqrt{b^2 - 4ac}$")).toBe("√2 et √(b² - 4ac)");
+  expect(toHandwritten("$x = \\frac{-b + \\sqrt{\\Delta}}{2a}$, $\\frac{\\pi}{2}$")).toBe("x = (-b + √Δ)/(2a), π/2");
+  expect(toHandwritten("$\\left( a + b \\right)^2 \\quad$ fin")).toBe("( a + b )² fin");
 });

@@ -25,7 +25,7 @@ test("une étape avec une commande inconnue hors $ et invalide est refusée", ()
   expect(r).toMatch(/TeX invalide/);
 });
 test("vérificateur : un titre contenant une vraie formule est refusé", () => {
-  expect(checkCommand({ type: "write_text", id: "t", text: "Aire $\\frac{a}{b}$", style: "title" }, new Set())).toMatch(/write_formula/);
+  expect(checkCommand({ type: "write_text", id: "t", text: "Aire $\\binom{a}{b}$", style: "title" }, new Set())).toMatch(/write_formula/);
 });
 test("vérificateur : une commande TeX inconnue dans un texte est refusée", () => {
   expect(checkCommand({ type: "write_text", id: "t", text: "voir \\fooBar", style: "note" }, new Set())).toMatch(/\\fooBar/);
@@ -51,7 +51,7 @@ test("schéma : étiquette trop longue ou TeX resté brut → refus expliqué", 
   const d = (label: string) => checkCommand({ type: "draw_diagram", id: "g", direction: "LR", nodes: [{ id: "a", label, shape: "box" }], edges: [] }, new Set());
   expect(d("Place P1")).toBeNull();
   expect(d("x".repeat(61))).toMatch(/trop longue/);
-  expect(d("$\\frac{a}{b}$")).toMatch(/TeX/);
+  expect(d("$\\binom{a}{b}$")).toMatch(/TeX/);
 });
 test("arbre de dérivation : TeX invalide ou nom de règle trop long → refus qui nomme le jugement", () => {
   const d = (judgment: string, rule = "App") => checkCommand({ type: "write_derivation", id: "d", nodes: [{ id: "r", judgment, rule, premises: [] }] }, new Set());
@@ -63,7 +63,7 @@ test("arbre syntaxique : étiquette trop longue ou TeX brut → refus", () => {
   const t = (label: string) => checkCommand({ type: "draw_tree", id: "t", nodes: [{ id: "a", label, children: [] }] }, new Set());
   expect(t("let")).toBeNull();
   expect(t("x".repeat(61))).toMatch(/trop longue/);
-  expect(t("$\\frac{a}{b}$")).toMatch(/TeX/);
+  expect(t("$\\binom{a}{b}$")).toMatch(/TeX/);
 });
 test("du code dans une formule est refusé et renvoyé vers write_code", () => {
   for (const latex of ["CREATE INDEX idx_user ON users(email);", "SELECT nom FROM users", "user_id = 3"])

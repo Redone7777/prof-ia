@@ -8,8 +8,8 @@ test("write_step : texte coupé à la largeur de colonne", async () => {
   expect(r.size.width).toBeLessThanOrEqual(560);
   expect(r.size.height).toBeGreaterThan(28 * 3);
 });
-test("write_step avec TeX → image SVG", async () => {
-  const r = await renderCommand({ type: "write_step", id: "s", number: 2, text: "Δ = $\\sqrt{b^2 - 4ac}$" }, ctx);
+test("write_step avec une formule impossible à écrire à la main → image SVG", async () => {
+  const r = await renderCommand({ type: "write_step", id: "s", number: 2, text: "Somme : $\\binom{n}{k} = \\frac{n!}{k!(n-k)!}$" }, ctx);
   expect(r.files).toHaveLength(1);
   expect(r.elements.some((e) => e.type === "image")).toBe(true);
 });
@@ -39,11 +39,13 @@ test("renderHighlight underline passe sous la cible", () => {
   expect(e.y).toBeGreaterThan(140);
 });
 
-test("une étape avec un long TeX est réduite à la largeur de colonne", async () => {
+test("une étape avec des maths courantes s'écrit à la main, comme les autres étapes", async () => {
   const r = await renderCommand({ type: "write_step", id: "s", number: 3, text: "Les solutions sont $x_1 = \\frac{8-4}{4} = 1$ et $x_2 = \\frac{8+4}{4} = 3$ donc $S = \\{1; 3\\}$" }, ctx);
+  expect(r.files).toHaveLength(0);
+  const text = r.elements.find((e: any) => e.type === "text" && e.text.length > 2) as any;
+  expect(text.fontFamily).toBe(FONT.Excalifont);
+  expect(text.text.replace(/\n/g, " ")).toContain("x₁ = (8-4)/4 = 1");
   expect(r.size.width).toBeLessThanOrEqual(560);
-  const img = r.elements.find((e: any) => e.type === "image") as any;
-  expect(img.x + img.width).toBeLessThanOrEqual(560);
 });
 test("une formule plus large que la colonne est réduite", async () => {
   const r = await renderCommand({ type: "write_formula", id: "f", latex: "a+b+c+d+e+f+g+h+i+j+k+l+m+n+o+p+q+r+s+t+u+v+w+x+y+z+a+b+c+d+e+f+g+h" }, ctx);
@@ -76,8 +78,8 @@ test("une étape dont le TeX est simple est écrite entièrement à la main", as
   const t = r.elements.find((e: any) => e.type === "text" && e.text.startsWith("Op")) as any;
   expect(t.text.replace(/\n/g, " ")).toBe("Opérateurs : □ (toujours), ◊ (finalement)");
 });
-test("une étape avec une vraie formule (fraction) reste rendue en formule", async () => {
-  const r = await renderCommand({ type: "write_step", id: "s", number: 1, text: "On a $\\frac{a}{b}$" }, ctx);
+test("une étape avec une vraie formule (coefficient binomial) reste rendue en formule", async () => {
+  const r = await renderCommand({ type: "write_step", id: "s", number: 1, text: "On a $\\binom{n}{k}$" }, ctx);
   expect(r.elements.some((e: any) => e.type === "image")).toBe(true);
 });
 test("l'étape \\diamondsuit vue en vrai reste écrite à la main, comme les autres", async () => {
@@ -104,7 +106,7 @@ test("write_derivation : jugements écrits à la main, barres en traits, règles
   expect(r.size.width).toBeLessThanOrEqual(ctx.columnWidth);
 });
 test("write_derivation : un jugement impossible à écrire en symboles reste en formule", async () => {
-  const r = await renderCommand({ type: "write_derivation", id: "d", nodes: [{ id: "r", judgment: "\\vdash \\frac{a}{b} : num", rule: "Div", premises: [] }] }, ctx);
+  const r = await renderCommand({ type: "write_derivation", id: "d", nodes: [{ id: "r", judgment: "\\vdash \\binom{a}{b} : num", rule: "Div", premises: [] }] }, ctx);
   expect(r.elements.filter((e: any) => e.type === "image")).toHaveLength(1);
   expect(r.files).toHaveLength(1);
 });

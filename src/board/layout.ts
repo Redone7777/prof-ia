@@ -70,11 +70,13 @@ export class Layout {
     }
   }
 
-  place(id: string, size: Size): Placed {
+  /** `floor` : bas de ce que l'élève a dessiné ; le bloc va dessous plutôt que par-dessus. */
+  place(id: string, size: Size, floor?: number): Placed {
     if (this.boxes.has(id)) return this.resize(id, size);
     const { originX, originY, blockGap, sectionGap } = this.cfg;
     const last = this.boxes.get(this.order[this.order.length - 1]);
-    const y = last ? last.y + last.height + (this.section ? sectionGap : blockGap) : originY;
+    const below = last ? last.y + last.height + (this.section ? sectionGap : blockGap) : originY;
+    const y = floor !== undefined ? Math.max(below, floor + blockGap) : below;
     this.section = false;
     const box = { x: originX, y, width: this.clamp(size.width), height: size.height };
     this.order.push(id);

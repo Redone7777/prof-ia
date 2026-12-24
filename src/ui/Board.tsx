@@ -1,4 +1,4 @@
-import { convertToExcalidrawElements, Excalidraw } from "@excalidraw/excalidraw";
+import { convertToExcalidrawElements, Excalidraw, exportToBlob } from "@excalidraw/excalidraw";
 import "@excalidraw/excalidraw/index.css";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -40,7 +40,13 @@ export function Board({ onEngine, onSceneChange }: { onEngine: (engine: BoardEng
     // Les textes sont mesurés à leur création : la police manuscrite doit être chargée avant.
     void loadBoardFonts().then(() => {
       if (cancelled) return;
-      const engine = new BoardEngine({ api, convert: convertToExcalidrawElements, measure });
+      const engine = new BoardEngine({
+        api, convert: convertToExcalidrawElements, measure,
+        exportImage: (elements, files) => exportToBlob({
+          elements: elements as never, files: files as never, mimeType: "image/png", exportPadding: 24, maxWidthOrHeight: 1600,
+          appState: { exportBackground: true, viewBackgroundColor: "#ffffff" },
+        }),
+      });
       // Moteur recréé sur un tableau déjà rempli (rechargement à chaud) : il retrouve les éléments dessinés.
       const elements = [...api.getSceneElements()];
       if (elements.length > 0) engine.restore({ elements, files: {}, items: [], part: 0, layout: { order: [], boxes: {} } });

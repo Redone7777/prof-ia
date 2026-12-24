@@ -34,7 +34,17 @@ export interface EngineDeps {
   measure: RenderContext["measure"];
   layout?: Partial<LayoutConfig>;
   animate?: boolean;
+  /** Image d'une partie du tableau (dessins de l'élève et ce qui les entoure), pour la montrer au prof. */
+  exportImage?: (elements: unknown[], files: Record<string, unknown>) => Promise<Blob>;
 }
+
+/** Noms des dessins de l'élève, au singulier et au pluriel. */
+const DRAWING: Record<string, [string, string]> = {
+  rectangle: ["rectangle", "rectangles"], ellipse: ["ellipse", "ellipses"], diamond: ["losange", "losanges"],
+  arrow: ["flèche", "flèches"], line: ["trait", "traits"], freedraw: ["trait à main levée", "traits à main levée"], image: ["image", "images"],
+};
+/** Autour des dessins de l'élève, on montre aussi ce que le prof avait écrit, pour le contexte. */
+const AROUND = 150;
 
 const CANCEL = Symbol("annulé");
 const CANCELLED: ApplyResult = { ok: false, error: "annulé (interruption)" };
@@ -93,6 +103,46 @@ export class BoardEngine {
     this.deps = deps;
     this.layout = new Layout(deps.layout);
     this.animator = new Animator(deps.api);
+  }
+
+  /** Ce que l'élève a dessiné ou écrit lui-même (tout ce que le prof n'a pas dessiné). */
+  private student(): El[] {
+    return this.scene().filter((e) => !e.isDeleted && !boardId(e));
+  }
+
+  /** Résumé pour le prof : les textes de l'élève, puis ses dessins comptés par sorte. */
+  studentNotes(): string[] {
+    const els = this.student();
+    const texts = els.filter((e) => e.type === "text" && String(e.text ?? "").trim()).map((e) => `texte : ${String(e.text).trim().slice(0, 200)}`);
+    const counts = new Map<string, number>();
+    for (const e of els) if (DRAWING[e.type]) counts.set(e.type, (counts.get(e.type) ?? 0) + 1);
+    const drawings = [...counts].map(([type, n]) => `${n} ${DRAWING[type][n > 1 ? 1 : 0]}`);
+    return drawings.length ? [...texts, `dessins : ${drawings.join(", ")}`] : texts;
+  }
+
+  /** Change dès que l'élève ajoute, modifie ou efface un dessin. */
+  studentVersion(): string {
+    return this.student().map((e) => `${e.id}:${e.version}`).join(",");
+  }
+
+  /** Image des dessins de l'élève et de ce qui les entoure, ou null s'il n'a rien dessiné. */
+  async studentImage(): Promise<Blob | null> {
+    const mine = this.student();
+    if (mine.length === 0 || !this.deps.exportImage) return null;
+    const b = bounds(mine);
+    const near = (e: El) => {
+      const o = bounds([e]);
+      return o.x < b.x + b.width + AROUND && b.x - AROUND < o.x + o.width && o.y < b.y + b.height + AROUND && b.y - AROUND < o.y + o.height;
+    };
+    return this.deps.exportImage(this.scene().filter((e) => !e.isDeleted && (!boardId(e) || near(e))), { ...this.deps.api.getFiles() });
+  }
+
+  /** Bas des dessins de l'élève : le prof écrit dessous. */
+  private studentFloor(): number | undefined {
+    const mine = this.student();
+    if (mine.length === 0) return undefined;
+    const b = bounds(mine);
+    return b.y + b.height;
   }
 
   items(): BoardItem[] {
@@ -156,7 +206,7 @@ export class BoardEngine {
     if (converted.length === 0) throw new Error(`rien à dessiner pour ${id}`);
     const local = bounds(converted);
     const size = { width: local.width, height: local.height };
-    const { box, moved } = after ? this.layout.insertAfter(after, id, size) : this.layout.place(id, size);
+    const { box, moved } = after ? this.layout.insertAfter(after, id, size) : this.layout.place(id, size, this.studentFloor());
     const dx = box.x - local.x;
     const dy = box.y - local.y;
     const fresh = converted.map((e) => ({ ...e, x: e.x + dx, y: e.y + dy, customData: { ...e.customData, boardId: id } }) as El);

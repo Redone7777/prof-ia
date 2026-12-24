@@ -108,7 +108,7 @@ export async function* streamLesson(
 async function* open(client: BrainClient, model: string, req: LessonRequest, abortSignal: AbortSignal): AsyncGenerator<{ text: string; thought: boolean }, void> {
   const stream = await client.models.generateContentStream({
     model,
-    contents: [{ role: "user", parts: [...(req.image ? [{ inlineData: { data: req.image, mimeType: "image/jpeg" } }] : []), { text: req.prompt }] }],
+    contents: [{ role: "user", parts: [...[req.image, req.board].filter(Boolean).map((data) => ({ inlineData: { data, mimeType: "image/jpeg" } })), { text: req.prompt }] }],
     config: {
       systemInstruction: BRAIN_PROMPT,
       responseMimeType: "application/json",

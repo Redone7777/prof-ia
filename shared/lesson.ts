@@ -16,6 +16,8 @@ export interface LessonRequest {
   image?: string;
   /** Vrai problème (exercice, calcul, code, incompréhension) : le cerveau réfléchit plus longtemps avant de répondre. */
   deep?: boolean;
+  /** Image du tableau autour de ce que l'élève a dessiné lui-même (JPEG base64). */
+  board?: string;
 }
 
 /** Mots d'un vrai problème : là, mieux vaut un prof qui réfléchit quelques secondes de plus qu'un prof qui se trompe. */

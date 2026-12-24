@@ -61,6 +61,13 @@ const BOARDS = {
   decision: [
     ["draw_diagram",{"id":"dec","direction":"TD","nodes":[{"id":"i","label":"Calculer Δ = b² − 4ac"},{"id":"d","label":"Δ > 0 ?","shape":"diamond"},{"id":"o","label":"2 solutions","color":"green"},{"id":"z","label":"Δ = 0 ?","shape":"diamond"},{"id":"u","label":"1 solution","color":"green"},{"id":"x","label":"Aucune","color":"red"}],"edges":[{"from":"i","to":"d"},{"from":"d","to":"o","label":"oui"},{"from":"d","to":"z","label":"non"},{"from":"z","to":"u","label":"oui"},{"from":"z","to":"x","label":"non"}]}],
   ],
+  maths: [
+    ["write_step",{"id":"m1","number":1,"text":"Dé 2 = 3 : $(1,3),(2,3),(3,3),(4,3),(5,3),(6,3)$"}],
+    ["write_step",{"id":"m2","number":2,"text":"$|B| = 6 + 6 - 1 = 11$ issues"}],
+    ["write_step",{"id":"m3","number":3,"text":"$A \\cap B = \\{(3,4), (4,3)\\}$, soit $2$ issues"}],
+    ["write_step",{"id":"m4","number":4,"text":"$P(A \\mid B) = \\frac{2}{11} \\approx 18{,}2\\%$"}],
+    ["write_step",{"id":"m5","number":5,"text":"$x = \\frac{-b + \\sqrt{\\Delta}}{2a}$"}],
+  ],
   chaine: [
     ["draw_diagram",{"id":"long","nodes":[{"id":"e0","label":"Code source"},{"id":"e1","label":"Analyse lexicale"},{"id":"e2","label":"Analyse syntaxique"},{"id":"e3","label":"Typage"},{"id":"e4","label":"Génération de code"},{"id":"e5","label":"Exécutable","color":"green"}],"edges":[{"from":"e0","to":"e1"},{"from":"e1","to":"e2","label":"tokens"},{"from":"e2","to":"e3","label":"AST"},{"from":"e3","to":"e4","label":"AST typé"},{"from":"e4","to":"e5"}]}],
   ],
