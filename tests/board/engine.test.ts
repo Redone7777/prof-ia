@@ -234,3 +234,19 @@ test("une ancienne séance en colonnes est rouverte en une seule bande, et la su
   expect(ys).toEqual([["a", 40, 40], ["b", 40, 118], ["c", 40, 196]]);
   expect(seen[0].y).toBe(118); // rouverte là où le prof s'était arrêté
 });
+test("le tableau prend la largeur visible : schémas plus larges, textes toujours lisibles", async () => {
+  const wideApi = fakeApi() as any;
+  wideApi.getAppState = () => ({ width: 1500, height: 800, zoom: { value: 1 } });
+  const e = new BoardEngine(deps(wideApi));
+  const nodes = Array.from({ length: 8 }, (_, i) => ({ id: `n${i}`, label: `Étape ${i}`, shape: "box" as const }));
+  const edges = nodes.slice(1).map((nd, i) => ({ from: nodes[i].id, to: nd.id }));
+  await e.apply({ type: "draw_diagram", id: "g", direction: "LR", nodes, edges });
+  await e.apply({ type: "write_text", id: "t", text: "mot ".repeat(120), style: "note" });
+  const box = (id: string) => e.items().find((i) => i.id === id)!.box;
+  expect(box("g").width).toBeGreaterThan(900);
+  expect(box("g").width).toBeLessThanOrEqual(1500);
+  expect(box("t").width).toBeLessThanOrEqual(760);
+  const narrow = new BoardEngine(deps(fakeApi()));
+  await narrow.apply({ type: "draw_diagram", id: "g", direction: "LR", nodes, edges });
+  expect(narrow.items()[0].box.width).toBeLessThanOrEqual(760);
+});

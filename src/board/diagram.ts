@@ -6,11 +6,15 @@ import type { BoardCommand, Box, DiagramEdge, DiagramNode, DiagramShape, PenColo
 
 type Diagram = Extract<BoardCommand, { type: "draw_diagram" }>;
 type Direction = Diagram["direction"];
+/** SNAKE : une suite d'étapes sur plusieurs lignes, en zigzag, quand elle est trop longue pour une seule. */
+type Arrangement = Direction | "SNAKE";
 type Skeleton = Record<string, any> & { type: string };
 type Pt = [number, number];
 export interface DrawContext {
   measure: (s: string, fontSize: number) => number;
   maxWidth: number;
+  /** Hauteur visible du tableau : un schéma plus haut se lit mal, mieux vaut l'étaler en largeur. */
+  maxHeight?: number;
 }
 
 const LINE = 1.25;
@@ -48,22 +52,27 @@ interface Shape extends Area {
 interface Candidate {
   elements: Skeleton[];
   width: number;
+  height: number;
   /** Les zones n'attrapent pas d'autre nœud. */
   clean: boolean;
 }
 
 /**
  * Dessine un schéma : formes pastel de taille régulière placées par dagre, flèches de bord à bord.
- * S'il est trop large, on essaie un texte un peu plus petit, puis l'autre sens, avant de tout réduire.
+ * On garde le premier essai qui tient en largeur et, si possible, dans la hauteur de l'écran : texte un peu
+ * plus petit, puis l'autre sens. Si rien ne tient en largeur, on prend le moins large, qui sera réduit.
  */
 export function drawDiagram(d: Diagram, ctx: DrawContext): Skeleton[] {
   const other: Direction = d.direction === "LR" ? "TD" : "LR";
-  const plans: [Direction, number][] = [[d.direction, 20], [d.direction, 18], [other, 20], [other, 18], [d.direction, 16], [other, 16]];
+  const snake: [Arrangement, number][] = chainOrder(d) ? [["SNAKE", 20], ["SNAKE", 18]] : [];
+  const plans: [Arrangement, number][] = [[d.direction, 20], [d.direction, 18], [other, 20], [other, 18], ...snake, [d.direction, 16], [other, 16]];
+  const tried = plans.map(([direction, size]) => attempt(d, direction, size, ctx, true));
+  const fits = tried.filter((c) => c.clean && c.width <= ctx.maxWidth);
+  const choice = fits.find((c) => !ctx.maxHeight || c.height <= ctx.maxHeight) ?? fits[0];
+  if (choice) return choice.elements;
   let best: Candidate | undefined;
-  for (const [direction, size] of plans) {
-    let c = attempt(d, direction, size, ctx, true);
-    if (c.clean && c.width <= ctx.maxWidth) return c.elements;
-    if (!c.clean) c = attempt(d, direction, size, ctx, false);
+  for (const [i, [direction, size]] of plans.entries()) {
+    const c = tried[i].clean ? tried[i] : attempt(d, direction, size, ctx, false);
     if (!best || Math.max(c.width, ctx.maxWidth) < Math.max(best.width, ctx.maxWidth)) best = c;
   }
   return best!.elements;
@@ -127,8 +136,8 @@ function crosses(s: Area, [x1, y1]: Pt, [x2, y2]: Pt, m = 10): boolean {
   return t0 < t1;
 }
 
-function attempt(d: Diagram, direction: Direction, size: number, ctx: DrawContext, withZones: boolean): Candidate {
-  const LR = direction === "LR";
+function attempt(d: Diagram, direction: Arrangement, size: number, ctx: DrawContext, withZones: boolean): Candidate {
+  const LR = direction !== "TD";
   const small = Math.max(16, size - 2);
   const shapes = shapesOf(d, size, ctx);
   const byId = new Map(shapes.map((s) => [s.node.id, s]));
@@ -161,7 +170,8 @@ function attempt(d: Diagram, direction: Direction, size: number, ctx: DrawContex
     s.x = p.x;
     s.y = p.y;
   }
-  const laid = (i: number) => g.edge({ v: edges[i].from, w: edges[i].to, name: String(i) }) as { points: { x: number; y: number }[]; x: number; y: number };
+  let laid = (i: number) => g.edge({ v: edges[i].from, w: edges[i].to, name: String(i) }) as { points: { x: number; y: number }[]; x: number; y: number };
+  if (direction === "SNAKE") laid = zigzag(shapes, byId, edges, labels, chainOrder(d)!, ctx.maxWidth);
 
   // Fonds de zone, derrière tout le reste.
   const zones = groups.map((name) => {
@@ -217,7 +227,9 @@ function attempt(d: Diagram, direction: Direction, size: number, ctx: DrawContex
   }
   const xs = elements.flatMap((e) => (e.points ? e.points.map((p: Pt) => e.x + p[0]) : [e.x, e.x + (e.width ?? ctx.measure(e.text, e.fontSize))]));
   for (const s of spots) if (s) xs.push(s.x - s.w / 2, s.x + s.w / 2);
-  return { elements, width: Math.max(...xs) - Math.min(...xs), clean };
+  const ys = elements.flatMap((e) => (e.points ? e.points.map((p: Pt) => e.y + p[1]) : [e.y, e.y + (e.height ?? e.fontSize * LINE)]));
+  for (const s of spots) if (s) ys.push(s.y - s.h / 2, s.y + s.h / 2);
+  return { elements, width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys), clean };
 }
 
 const middle = (a: Pt, b: Pt): Pt => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
@@ -309,4 +321,40 @@ function edgeElement(e: DiagramEdge, path: Pt[], label: string | undefined, size
     end: { id: `n-${e.to}` },
     ...(label ? { label: { text: label, fontSize: size, fontFamily: FONT.Excalifont, strokeColor } } : {}),
   });
+}
+
+/** Ordre des nœuds si le schéma est une simple suite d'étapes (au moins quatre, sans branche, boucle ni zone), sinon null. */
+function chainOrder(d: Diagram): string[] | null {
+  if (d.nodes.length < 4 || d.edges.length !== d.nodes.length - 1 || d.nodes.some((n) => n.group)) return null;
+  const next = new Map<string, string>();
+  const hasPrev = new Set<string>();
+  for (const e of d.edges) {
+    if (e.from === e.to || next.has(e.from) || hasPrev.has(e.to)) return null;
+    next.set(e.from, e.to);
+    hasPrev.add(e.to);
+  }
+  const order = [d.nodes.find((n) => !hasPrev.has(n.id))?.id];
+  while (order.at(-1) && next.has(order.at(-1)!)) order.push(next.get(order.at(-1)!));
+  return order.length === d.nodes.length && order.every(Boolean) ? (order as string[]) : null;
+}
+
+/**
+ * Suite d'étapes en zigzag : autant d'étapes par ligne que la largeur le permet, la ligne suivante repart
+ * en sens inverse sous la dernière étape. Renvoie les tracés des flèches, comme dagre.
+ */
+function zigzag(shapes: Shape[], byId: Map<string, Shape>, edges: DiagramEdge[], labels: ({ w: number; h: number } | null)[], order: string[], maxWidth: number) {
+  const cellW = Math.max(...shapes.map((s) => s.w + 2 * ringOf(s)));
+  const cellH = Math.max(...shapes.map((s) => s.h + 2 * ringOf(s)));
+  const gapX = Math.max(60, ...labels.map((l) => (l ? l.w + 56 : 0)));
+  const gapY = Math.max(60, ...labels.map((l) => (l ? l.h + 44 : 0)));
+  const perRow = Math.max(2, Math.floor((maxWidth + gapX) / (cellW + gapX)));
+  order.forEach((id, i) => {
+    const row = Math.floor(i / perRow);
+    const col = row % 2 === 0 ? i % perRow : perRow - 1 - (i % perRow);
+    Object.assign(byId.get(id)!, { x: col * (cellW + gapX) + cellW / 2, y: row * (cellH + gapY) + cellH / 2 });
+  });
+  return (i: number) => {
+    const [a, b] = [byId.get(edges[i].from)!, byId.get(edges[i].to)!];
+    return { points: [{ x: a.x, y: a.y }, { x: b.x, y: b.y }], x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  };
 }

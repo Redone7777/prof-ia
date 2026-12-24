@@ -111,3 +111,28 @@ test("une flèche ne passe pas sur l'étiquette d'une autre", () => {
     });
   }
 });
+test("schéma demandé de haut en bas mais plus haut que l'écran : en largeur s'il y tient", () => {
+  const tall = (maxHeight: number) => drawDiagram({ type: "draw_diagram", id: "g", direction: "TD", ...chain(6) }, { measure, maxWidth: 1100, maxHeight }) as any[];
+  const wide = shapes(tall(500));
+  expect(wide[1].x).toBeGreaterThan(wide[0].x + wide[0].width); // de gauche à droite
+  const kept = shapes(tall(2000));
+  expect(kept[1].y).toBeGreaterThan(kept[0].y + kept[0].height); // assez de hauteur : le sens demandé
+});
+test("longue suite d'étapes, ni en ligne ni en colonne à l'écran : en serpentin sur plusieurs lignes", () => {
+  const els = drawDiagram({ type: "draw_diagram", id: "g", direction: "LR", ...chain(7, "Une étape assez longue") }, { measure, maxWidth: 1000, maxHeight: 500 }) as any[];
+  const s = shapes(els);
+  const rows = [...new Set(s.map((e) => Math.round(e.y)))];
+  expect(rows.length).toBeGreaterThan(1);
+  expect(rows.length).toBeLessThan(7);
+  expect(right(els)).toBeLessThanOrEqual(1000);
+  for (let i = 0; i < s.length; i++) for (let j = i + 1; j < s.length; j++) expect(overlap(s[i], s[j])).toBe(false);
+  expect(arrows(els)).toHaveLength(6);
+  expect(s[0].label.fontSize).toBeGreaterThanOrEqual(18);
+});
+test("serpentin : seulement pour une suite simple, pas pour un schéma qui se ramifie", () => {
+  const tree = { nodes: ["a", "b", "c", "d", "e", "f", "g"].map((id) => node(id, `Une étape assez longue ${id}`)), edges: [{ from: "a", to: "b" }, { from: "a", to: "c" }, { from: "b", to: "d" }, { from: "c", to: "e" }, { from: "d", to: "f" }, { from: "e", to: "g" }] };
+  const s = shapes(drawDiagram({ type: "draw_diagram", id: "g", direction: "TD", ...tree }, { measure, maxWidth: 1000, maxHeight: 300 }) as any[]);
+  const at = (id: string) => s.find((e) => e.label.text.endsWith(` ${id}`));
+  // Placement de dagre : deux frères restent au même niveau, en ligne ou en colonne.
+  expect(Math.min(Math.abs(at("b").x - at("c").x), Math.abs(at("b").y - at("c").y))).toBeLessThan(1);
+});

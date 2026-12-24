@@ -8,7 +8,14 @@ import { treeRoot } from "./tree.ts";
 import type { BoardCommand, BoardItem, Box } from "./types.ts";
 import { bounds, toVertical } from "./vertical.ts";
 
-export type BoardApi = Pick<ExcalidrawImperativeAPI, "getSceneElements" | "updateScene" | "addFiles" | "scrollToContent" | "getFiles">;
+export type BoardApi = Pick<ExcalidrawImperativeAPI, "getSceneElements" | "updateScene" | "addFiles" | "scrollToContent" | "getFiles"> & {
+  /** Taille visible du tableau ; sans elle, la bande garde sa largeur par défaut. */
+  getAppState?: () => { width: number; height: number; zoom: { value: number } };
+};
+
+/** Largeur de la bande : celle de l'écran, entre ces bornes. */
+const MIN_COLUMN = 760;
+const MAX_COLUMN = 1600;
 
 /** État complet du tableau, sérialisable en JSON (séances de révision). */
 export interface BoardSnapshot {
@@ -66,6 +73,9 @@ export function animationFor(cmd: BlockCommand, elements: El[]): { mode: Animati
 
 /** Au-delà de cette hauteur, la vue cadre le haut du bloc plutôt que son milieu. */
 const FOCUS_HEIGHT = 500;
+/** Place prise par la barre d'outils d'Excalidraw et les marges autour de la bande. */
+const VIEW_MARGIN_Y = 160;
+const VIEW_MARGIN_X = 20;
 
 /** Exécute les commandes de dessin sur Excalidraw : rendu, placement, animation, registre. */
 export class BoardEngine {
@@ -135,9 +145,11 @@ export class BoardEngine {
   }
 
   private async block(cmd: BlockCommand, id: string, epoch: number, after?: string): Promise<Box> {
+    const view = this.view();
     const rendered = await renderCommand(cmd, {
       measure: this.deps.measure,
       columnWidth: this.layout.cfg.columnWidth,
+      viewHeight: view?.height,
     });
     this.check(epoch);
     const converted = this.deps.convert(rendered.elements, { regenerateIds: true }) as El[];
@@ -206,6 +218,16 @@ export class BoardEngine {
     const { originX, columnWidth } = this.layout.cfg;
     const area = { id: "vue", type: "rectangle", x: originX, y: box.y, width: columnWidth, height: Math.min(box.height, FOCUS_HEIGHT), angle: 0, version: 1, isDeleted: false };
     this.deps.api.scrollToContent([area] as unknown as ExcalidrawElement[], { animate, fitToContent: false });
+  }
+
+  /** Taille visible du tableau ; la bande s'élargit avec l'écran (pour les blocs suivants). */
+  private view(): { width: number; height: number } | null {
+    const st = this.deps.api.getAppState?.();
+    if (!st || !st.width) return null;
+    const zoom = st.zoom?.value || 1;
+    const view = { width: st.width / zoom, height: st.height / zoom - VIEW_MARGIN_Y };
+    this.layout.cfg.columnWidth = Math.round(Math.min(MAX_COLUMN, Math.max(MIN_COLUMN, view.width - 2 * this.layout.cfg.originX - VIEW_MARGIN_X)));
+    return view;
   }
 
   private check(epoch: number) {

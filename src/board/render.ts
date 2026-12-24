@@ -21,7 +21,12 @@ export interface RenderContext {
   /** Largeur d'un texte ; `font` : valeur de FONT, Excalifont par défaut. */
   measure: (s: string, fontSize: number, font?: number) => number;
   columnWidth: number;
+  /** Hauteur visible du tableau, pour choisir le sens des schémas. */
+  viewHeight?: number;
 }
+
+/** Les textes restent étroits pour se lire facilement ; seuls schémas, arbres et code prennent toute la largeur. */
+export const TEXT_WIDTH = 760;
 
 export interface Rendered {
   elements: Skeleton[];
@@ -86,6 +91,7 @@ const result = (elements: Skeleton[], files: BinaryFileData[], width: number, he
 /** Traduit une commande en éléments Excalidraw placés à partir de (0, 0). */
 export async function renderCommand(cmd: BlockCommand, ctx: RenderContext): Promise<Rendered> {
   const W = ctx.columnWidth;
+  const T = Math.min(W, TEXT_WIDTH);
   const ink = "color" in cmd && cmd.color ? PEN[cmd.color] : INK;
   switch (cmd.type) {
     case "write_step": {
@@ -101,31 +107,31 @@ export async function renderCommand(cmd: BlockCommand, ctx: RenderContext): Prom
       const text = stepText(cmd.text);
       const tex = splitTex(text);
       if (tex) {
-        const img = svgImage(tex, STEP_INDENT, 0, W - STEP_INDENT, ink);
+        const img = svgImage(tex, STEP_INDENT, 0, T - STEP_INDENT, ink);
         return result([...badge, img.element], [img.file], STEP_INDENT + img.width, Math.max(34, img.height));
       }
-      const t = textBlock(text, STEP_INDENT, 0, STEP_SIZE, W - STEP_INDENT, ctx, { strokeColor: ink });
+      const t = textBlock(text, STEP_INDENT, 0, STEP_SIZE, T - STEP_INDENT, ctx, { strokeColor: ink });
       const oneLine = STEP_SIZE * LINE_HEIGHT;
       if (t.height < oneLine) t.element.y = (oneLine - t.height) / 2; // texte rétréci : centré sur le numéro
       return result([...badge, t.element], [], STEP_INDENT + t.width, Math.max(34, t.height));
     }
     case "write_formula": {
-      const img = svgImage(cmd.latex, 0, 0, W, ink);
+      const img = svgImage(cmd.latex, 0, 0, T, ink);
       return result([img.element], [img.file], img.width, img.height);
     }
     case "write_text": {
       if (cmd.style === "keyword") {
         const pad = 12;
-        const t = textBlock(toHandwritten(cmd.text), pad, pad, 24, W - 2 * pad, ctx, { strokeColor: ink });
+        const t = textBlock(toHandwritten(cmd.text), pad, pad, 24, T - 2 * pad, ctx, { strokeColor: ink });
         const frame: Skeleton = { type: "rectangle", x: 0, y: 0, width: t.width + 2 * pad, height: t.height + 2 * pad, strokeColor: ink, strokeWidth: 2, roundness: { type: 3 } } as Skeleton;
         return result([frame, t.element], [], t.width + 2 * pad, t.height + 2 * pad);
       }
       if (cmd.style === "title") {
-        const t = textBlock(toHandwritten(cmd.text), 0, 0, 30, W, ctx, { strokeColor: ink });
+        const t = textBlock(toHandwritten(cmd.text), 0, 0, 30, T, ctx, { strokeColor: ink });
         const rule: Skeleton = { type: "line", x: 0, y: t.height + 4, points: [[0, 0], [t.width, 0]], strokeColor: ink, strokeWidth: 2 } as Skeleton;
         return result([t.element, rule], [], t.width, t.height + 8);
       }
-      const t = textBlock(toHandwritten(cmd.text), 0, 0, 22, W, ctx, { strokeColor: cmd.color ? ink : "#c2410c" });
+      const t = textBlock(toHandwritten(cmd.text), 0, 0, 22, T, ctx, { strokeColor: cmd.color ? ink : "#c2410c" });
       return result([t.element], [], t.width, t.height);
     }
     case "write_code": {
@@ -194,7 +200,7 @@ export async function renderCommand(cmd: BlockCommand, ctx: RenderContext): Prom
       return normalizeDiagram(elements, [], W, ctx, 0);
     }
     case "draw_diagram":
-      return normalizeDiagram(drawDiagram(cmd, { measure: ctx.measure, maxWidth: W }), [], W, ctx);
+      return normalizeDiagram(drawDiagram(cmd, { measure: ctx.measure, maxWidth: W, maxHeight: ctx.viewHeight }), [], W, ctx);
     case "draw_sequence":
       return normalizeDiagram(drawSequence(cmd, { measure: ctx.measure, maxWidth: W }), [], W, ctx);
   }

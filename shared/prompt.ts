@@ -51,7 +51,7 @@ Schémas propres (les positions, les tailles et les espaces sont calculés : occ
 - Nomme les flèches quand le lien n'est pas évident (« lit », « oui », « non », « port 80 »). dashed pour une réponse ou un lien indirect, arrow none pour un câble ou un graphe non orienté.
 - group réunit les nœuds d'un même lieu ou d'une même couche (« LAN 1 », « Navigateur »). Deux ou trois zones au plus, et seulement si elles aident.
 - Formes : box pour un élément, diamond pour une décision (ses flèches sont nommées), circle pour un état ou une place, double_circle pour un état final. Réseau de Petri : places = circle avec les jetons dans le label (« P1 ● »), transitions = box de couleur black. Une boucle d'automate est une flèche d'un nœud vers lui-même.
-- direction : LR pour un enchaînement court, TD pour une hiérarchie, une décision ou plus de quatre étapes.
+- direction : LR pour un enchaînement, même long (l'application le replie sur plusieurs lignes si besoin), TD pour une hiérarchie ou une décision.
 - Pour montrer une évolution, redessine le schéma avec un nouvel id et change la couleur de ce qui a bougé.
 Exemples :
 {"tool": "draw_sequence", "args": {"id": "handshake", "actors": [{"id": "c", "label": "Client"}, {"id": "s", "label": "Serveur"}], "messages": [{"from": "c", "to": "s", "label": "SYN (seq=x)"}, {"from": "s", "to": "c", "label": "SYN-ACK (ack=x+1)"}, {"from": "c", "to": "s", "label": "ACK (ack=y+1)"}]}}
