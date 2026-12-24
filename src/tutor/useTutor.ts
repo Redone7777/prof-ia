@@ -207,9 +207,9 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
           s.lesson?.rewind(); // seule la réaction muette de la voix est coupée
           break;
         }
+        s.lesson?.interrupted(); // avant de vider le lecteur : la phrase qu'on entendait reste à redire
         silence();
         s.interruptedUntil = performance.now() + INTERRUPTED_MS;
-        s.lesson?.interrupted();
         dispatch({ type: "interrupted" });
         break;
       case "inputTranscript":
@@ -322,6 +322,7 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
       draw: drawBeat,
       now: () => performance.now(),
       voicePlaying: () => r.current.player?.isPlaying() ?? false,
+      bufferedSec: () => { const p = r.current.player; return p ? Math.max(0, p.enqueuedEnd() - p.now()) : 0; },
     });
     return s.player;
   }, [drawBeat, read, opts.syncOffsetMs]);

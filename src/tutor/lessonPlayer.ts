@@ -4,18 +4,26 @@ import type { Beat, DrawCall } from "../../shared/lesson.ts";
 export const RESUME_AFTER_MS = 6000;
 /** Phrase envoyée mais voix restée muette : on passe à la suite. */
 export const SILENCE_LIMIT_MS = 12_000;
+/**
+ * La phrase suivante est demandée quand il reste moins que ça à entendre de la précédente : la voix met
+ * environ une seconde à commencer, ce qui laissait un blanc entre chaque phrase.
+ */
+export const LEAD_SEC = 2.5;
 
 interface Deps {
   speak(text: string): void;
   draw(calls: DrawCall[]): void;
   now(): number;
   voicePlaying(): boolean;
+  /** Secondes de voix reçues et pas encore entendues ; sans elle, on attend la fin de la voix. */
+  bufferedSec?(): number;
 }
 
-/** Joue la leçon temps par temps : dessine, fait dire la phrase, et attend la fin de la voix avant la suite. */
+/** Joue la leçon temps par temps : dessine, fait dire la phrase, et demande la suivante quand la voix finit. */
 export class LessonPlayer {
   private deps: Deps;
-  private beats: { beat: Beat; drawn: boolean }[] = [];
+  /** `heardAt` : moment où l'on commence à entendre ce temps (horloge `now`). */
+  private beats: { beat: Beat; drawn: boolean; heardAt?: number }[] = [];
   private next = 0;
   /** Un temps est en train d'être dit (c'est `next - 1`). */
   private speaking = false;
@@ -62,8 +70,17 @@ export class LessonPlayer {
    * souvent fini de l'envoyer. Si elle l'envoie encore (`busy`), la phrase suivante attendra la fin de son tour.
    */
   cut(): void {
-    if (this.speaking || (this.next > 0 && this.deps.voicePlaying())) this.next--;
+    const heard = this.deps.voicePlaying() ? this.heard() : -1;
+    if (heard >= 0) this.next = heard; // la phrase entendue et celles déjà demandées sont à redire
+    else if (this.speaking) this.next--;
     this.speaking = false;
+  }
+
+  /** Temps qu'on entend en ce moment (le dernier commencé), ou -1. */
+  private heard(): number {
+    const now = this.deps.now();
+    for (let i = this.next - 1; i >= 0; i--) if ((this.beats[i].heardAt ?? Infinity) <= now) return i;
+    return -1;
   }
 
   cancel(): void {
@@ -94,6 +111,8 @@ export class LessonPlayer {
 
   /** La voix donne signe de vie (audio reçu). */
   voice(): void {
+    const current = this.speaking ? this.beats[this.next - 1] : undefined;
+    if (current && current.heardAt === undefined) current.heardAt = this.deps.now() + (this.deps.bufferedSec?.() ?? 0) * 1000;
     this.busy = true;
     this.lastSign = this.deps.now();
   }
@@ -109,7 +128,7 @@ export class LessonPlayer {
 
   /** L'élève (ou un bruit) a coupé la voix : pause, et le temps en cours sera redit. */
   interrupted(): void {
-    if (!this.speaking) return;
+    if (!this.speaking && !this.deps.voicePlaying()) return;
     this.rewind();
     this.hold();
   }
@@ -121,15 +140,15 @@ export class LessonPlayer {
 
   /** Voix coupée ou connexion perdue : le temps en cours est à redire. */
   rewind(): void {
-    if (this.speaking) this.next--;
-    this.speaking = false;
+    this.cut();
     this.busy = false;
   }
 
   /** À appeler régulièrement : lance le temps suivant quand la voix est libre. */
   tick(): void {
     const now = this.deps.now();
-    if (!this.running || now < this.heldUntil || this.deps.voicePlaying()) return;
+    if (!this.running || now < this.heldUntil) return;
+    if (this.deps.voicePlaying() && (this.speaking || (this.deps.bufferedSec?.() ?? Infinity) > LEAD_SEC)) return;
     if (this.busy) {
       if (now - this.lastSign < SILENCE_LIMIT_MS) return;
       this.turnComplete();
@@ -137,6 +156,7 @@ export class LessonPlayer {
     const item = this.beats[this.next];
     if (!item) return;
     this.next++;
+    item.heardAt = undefined;
     this.speaking = true;
     this.busy = true;
     this.lastSign = now;

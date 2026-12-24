@@ -198,6 +198,20 @@ async function cutByWriting() {
   check(await until(() => s.spoken().at(-1) === "Autre.", 5000), "écrit : une nouvelle question coupe la phrase en cours");
 }
 
+async function fluid() {
+  const s = await scene(() => [beat("Un."), beat("Deux."), beat("Trois.")]);
+  s.live.seconds = 4; // chaque phrase dure 4 s
+  const t0 = Date.now();
+  await s.ask("Compte");
+  await until(() => s.spoken().length === 1);
+  const first = Date.now();
+  check(await until(() => s.spoken().length === 2, 6000), "fluidité : la deuxième phrase est dite");
+  const gap = (Date.now() - first) / 1000;
+  check(gap < 4, `fluidité : la phrase suivante est demandée avant la fin de la précédente (${gap.toFixed(1)} s après, pour 4 s de voix)`);
+  check(await until(() => s.spoken().length === 3, 8000) && s.spoken().join() === "Un.,Deux.,Trois.", "fluidité : toutes les phrases, dans l'ordre, une seule fois");
+  void t0;
+}
+
 async function noise() {
   const s = await scene(() => [beat("Un.", text("a", "A")), beat("Deux.")]);
   let cut = true;
@@ -237,7 +251,7 @@ try {
   await vite.listen();
   browser = await chromium.launch({ channel: "msedge", args: ["--autoplay-policy=no-user-gesture-required", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
   await written(); // seul d'abord : Vite prépare ses dépendances au premier chargement
-  await Promise.all([oral(), thinking(), stop(), stopButton(), stopWhileThinking(), stopByVoice(), cutByWriting(), noise(), keySwitch(), keySwitchMic(), broken()]);
+  await Promise.all([oral(), thinking(), stop(), fluid(), stopButton(), stopWhileThinking(), stopByVoice(), cutByWriting(), noise(), keySwitch(), keySwitchMic(), broken()]);
 } finally {
   await browser?.close();
   await vite.close();

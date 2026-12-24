@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { LessonPlayer, RESUME_AFTER_MS, SILENCE_LIMIT_MS } from "../../src/tutor/lessonPlayer.ts";
+import { LEAD_SEC, LessonPlayer, RESUME_AFTER_MS, SILENCE_LIMIT_MS } from "../../src/tutor/lessonPlayer.ts";
 
 const beat = (say: string) => ({ say, draw: [{ tool: "write_text", args: { id: say } }] });
 function setup() {
@@ -101,4 +101,39 @@ test("arrêt pendant que la voix parle encore : la leçon suivante attend la fin
   p.turnComplete();
   p.tick();
   expect(said).toEqual(["un", "autre"]);
+});
+
+/** Voix dont on règle ce qui reste à entendre (en secondes). */
+function buffered() {
+  const said: string[] = [];
+  const clock = { now: 0, left: 0 };
+  const p = new LessonPlayer({ speak: (t) => said.push(t), draw: () => {}, now: () => clock.now, voicePlaying: () => clock.left > 0, bufferedSec: () => clock.left });
+  return { p, said, clock };
+}
+test("fluidité : la phrase suivante est demandée pendant que la précédente se termine, pas après", () => {
+  const { p, said, clock } = buffered();
+  p.start(); p.add(beat("A")); p.add(beat("B")); p.add(beat("C")); p.finish();
+  p.tick(); p.voice(); clock.left = 6; p.turnComplete();
+  p.tick();
+  expect(said).toEqual(["A"]); // encore 6 s de A : trop tôt
+  clock.left = LEAD_SEC - 0.1; p.tick();
+  expect(said).toEqual(["A", "B"]); // la fin de A s'entend encore : B se prépare déjà
+  p.tick();
+  expect(said).toEqual(["A", "B"]); // une seule phrase d'avance, et pas pendant que la voix la prépare
+});
+test("fluidité : coupé pendant que la phrase suivante se prépare, la phrase entendue est à redire", () => {
+  const { p, clock } = buffered();
+  p.start(); p.add(beat("A")); p.add(beat("B")); p.add(beat("C")); p.finish();
+  p.tick(); p.voice(); clock.left = 2; p.turnComplete();
+  p.tick(); // B demandée, A s'entend encore
+  p.cut();
+  expect(p.remaining()).toEqual(["A", "B", "C"]);
+});
+test("fluidité : interruption pendant la fin d'une phrase déjà envoyée en entier, elle est redite", () => {
+  const { p, said, clock } = buffered();
+  p.start(); p.add(beat("A")); p.add(beat("B")); p.finish();
+  p.tick(); p.voice(); clock.left = 5; p.turnComplete();
+  p.interrupted(); // la voix avait fini d'envoyer A, mais on l'entendait encore
+  clock.left = 0; clock.now += RESUME_AFTER_MS; p.tick();
+  expect(said).toEqual(["A", "A"]);
 });
