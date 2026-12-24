@@ -8,8 +8,11 @@ import { BRAIN_PROMPT } from "../shared/prompt.ts";
  * plus de 30 s avec une clé gratuite (essai du 20/12/2026).
  */
 export const BRAIN_MODELS = ["gemini-helium", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"] as const;
-/** Sans signe de vie (réflexion ou premier mot) pendant ce délai, on passe au modèle suivant. */
-export const FIRST_TEXT_MS = 12_000;
+/**
+ * Sans signe de vie (réflexion ou premier mot) pendant ce délai, on passe au modèle suivant. Mesuré le 24/12/2026
+ * avec gemini-helium : premier signe de réflexion à 1,7 s (question simple) et 4,8 s (exercice difficile).
+ */
+export const FIRST_TEXT_MS = 8_000;
 
 const MINUTE = 60_000;
 
@@ -65,14 +68,18 @@ export async function* streamLesson(
           timer = setTimeout(() => mute(new Silent(`${model} ne répond pas (503)`)), firstTextMs);
         };
         arm();
+        const t0 = Date.now();
+        let firstThought = 0;
         const parts = open(makeClient(key), model, req, attempt.signal);
         for (;;) {
           const part = await (sent ? parts.next() : Promise.race([parts.next(), silence]));
           if (part.done) break;
           if (part.value.thought) {
+            firstThought ||= Date.now() - t0;
             if (!sent) arm();
             continue;
           }
+          if (!sent) console.info(`[leçon] ${model} (réflexion ${req.deep ? "poussée" : "rapide"}) : ${firstThought ? `réfléchit à ${(firstThought / 1000).toFixed(1)} s, ` : "aucun signe de réflexion, "}premier mot à ${((Date.now() - t0) / 1000).toFixed(1)} s`);
           sent = true;
           clearTimeout(timer);
           yield part.value.text;
