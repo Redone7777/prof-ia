@@ -14,7 +14,7 @@ const MATHJAX = [
 
 export default defineConfig({
   plugins: [react()],
-  server: { proxy: { "/api": "http://127.0.0.1:8787" } },
+  server: { proxy: { "/api": `http://127.0.0.1:${Number(process.env.PROF_IA_API_PORT) || 8788}` } },
   define: { "process.env.IS_PREACT": JSON.stringify("false") },
   optimizeDeps: { include: MATHJAX },
 });

@@ -18,6 +18,8 @@ Elles s'ajoutent dans l'appli (bouton **Clés API**) ou dans les variables d'env
 | `http://localhost:5173/?demo` | Tableau seul : rejoue un exercice sans Gemini |
 | `http://localhost:5173/?sync=150` | Retarde les dessins de 150 ms (négatif pour les avancer) |
 
+Le serveur écoute sur `127.0.0.1:8788`. Pour un autre port : `PROF_IA_API_PORT=9000 npm run dev`.
+
 ## Modèles et quotas
 
 | Rôle | Modèle | Où le changer |
@@ -71,4 +73,4 @@ Test de l'historique des séances, sans appel à Gemini : `node scripts/e2e-sean
 | `src/board/` | Moteur du tableau : mise en page, rendu Excalidraw, MathJax, animations |
 | `src/tutor/` | Hook qui relie le tout |
 | `src/ui/` | Interface |
-| `docs/` | Cahier des charges, design, plan, guide de test oral |
+| `docs/` | Spécification, plan d'origine, guide de test oral |

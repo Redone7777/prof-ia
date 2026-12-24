@@ -1,6 +1,6 @@
 # Prof IA — Design de la v1 (prototype live)
 
-Date : 2026-12-19 · Source : `cahier_des_charges_assistant_ia.md` · Maquette validée : https://claude.ai/artifact/3fDVuvrvUtPQNqHoiq2xD8
+Date : 2026-12-19 · Source : cahier des charges (retiré du dépôt) · Maquette validée : https://claude.ai/artifact/3fDVuvrvUtPQNqHoiq2xD8
 
 > **Mise à jour du 2026-12-20 : cerveau et voix séparés.** Les §4, 5, 6.2, 6.4, 7 et 8 décrivent la première version, où Gemini Live raisonnait, parlait et dessinait. En vrai il oubliait ses outils ou les récitait à l'oral, et la réflexion `MEDIUM` donnait 4,7 s de latence et un tableau vide. Désormais :
 > - **Cerveau** (`POST /api/lesson`, `server/lesson.ts`) : un modèle texte reçoit la question, la conversation, le tableau et la dernière image. Il renvoie au fil de l'eau un tableau JSON de « temps » `{ say, draw[] }`.

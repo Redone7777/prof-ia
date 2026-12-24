@@ -38,4 +38,6 @@ Les clés restent sur ton ordinateur. Ne partage jamais tes clés ni le dossier 
 - **La réponse est longue à venir :** Gemini est parfois saturé, l'appli essaie alors un autre modèle.
 - **`npm install` affiche « vulnerabilities » :** ne lance pas `npm audit fix --force`, ça casserait le tableau.
 
-Pour les développeurs : [détails techniques](docs/technique.md).
+## Contribuer
+
+Les améliorations sont les bienvenues : forke le dépôt et propose une pull request. Si tu codes avec une IA (Claude Code, Codex, Cursor…), elle trouvera tout ce qu'il faut savoir dans [CLAUDE.md](CLAUDE.md). Détails techniques : [docs/technique.md](docs/technique.md).

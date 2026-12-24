@@ -7,7 +7,8 @@ import type { BrainClient } from "./lesson.ts";
 import { seanceStore } from "./seances.ts";
 import type { TokenClient } from "./token.ts";
 
-const PORT = 8787;
+// 8787 est souvent pris par d'autres outils. Autre port : PROF_IA_API_PORT=9000 npm run dev
+const PORT = Number(process.env.PROF_IA_API_PORT) || 8788;
 const data = (path: string) => fileURLToPath(new URL(`../data/${path}`, import.meta.url));
 
 // Clés : GEMINI_API_KEYS (séparées par des virgules), GEMINI_API_KEY, GOOGLE_API_KEY,
