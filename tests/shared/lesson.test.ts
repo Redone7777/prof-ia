@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { BeatScanner } from "../../shared/lesson.ts";
+import { BeatScanner, needsDeepThinking } from "../../shared/lesson.ts";
 
 const scan = (...chunks: string[]) => { const s = new BeatScanner(); return chunks.flatMap((c) => s.push(c)); };
 
@@ -20,4 +20,10 @@ test("le TeX mal échappé par le modèle est réparé, les retours à la ligne 
 });
 test("un temps illisible ou vide est ignoré sans bloquer la suite", () => {
   expect(scan('[{"say": oups},{"rien":1},{"say":"B"}]')).toEqual([{ say: "B", draw: [] }]);
+});
+
+test("réflexion poussée pour un vrai problème, réponse rapide pour le reste", () => {
+  for (const q of ["Résous x² − 5x + 6 = 0", "Démontre que la somme de deux nombres pairs est paire", "Pourquoi mon code boucle à l'infini ?", "j'ai pas compris", "Calcule la complexité de ce tri", "Explique-moi le théorème de Bayes avec un exemple", "Quelle est la différence entre un processus et un thread et quand utiliser l'un ou l'autre dans un serveur web ?"]) expect(needsDeepThinking(q, false), q).toBe(true);
+  for (const q of ["Salut", "merci !", "oui", "Continue", "C'est quoi un index ?", "D'accord"]) expect(needsDeepThinking(q, false), q).toBe(false);
+  expect(needsDeepThinking("", true)).toBe(true); // photo d'un exercice
 });

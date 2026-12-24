@@ -54,10 +54,10 @@ export function createApp({ ring, seances, makeClient }: AppDeps) {
 
   // Leçon préparée par le cerveau, transmise au fil de l'eau (JSON brut, découpé par le navigateur).
   app.post("/api/lesson", async (c) => {
-    const body = (await c.req.json().catch(() => null)) as { prompt?: unknown; image?: unknown } | null;
+    const body = (await c.req.json().catch(() => null)) as { prompt?: unknown; image?: unknown; deep?: unknown } | null;
     if (typeof body?.prompt !== "string" || !body.prompt.trim()) return c.json({ error: "question vide" }, 400);
     const image = typeof body.image === "string" && body.image ? body.image : undefined;
-    const lesson = streamLesson(makeClient, ring.usable(Date.now()), { prompt: body.prompt, image }, { resting, signal: c.req.raw.signal });
+    const lesson = streamLesson(makeClient, ring.usable(Date.now()), { prompt: body.prompt, image, deep: body.deep === true }, { resting, signal: c.req.raw.signal });
     let first: IteratorResult<string, void>;
     try {
       first = await lesson.next();

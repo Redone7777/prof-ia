@@ -10,6 +10,7 @@ import { DrawQueue } from "../sync/drawQueue.ts";
 import { toJpegBase64, toThumbnail } from "./image.ts";
 import { FreshIds } from "./freshIds.ts";
 import { fetchLesson } from "./lessonApi.ts";
+import { needsDeepThinking } from "../../shared/lesson.ts";
 import { LessonPlayer } from "./lessonPlayer.ts";
 import { buildLessonPrompt } from "./lessonPrompt.ts";
 import { asksToStop } from "./speech.ts";
@@ -169,7 +170,7 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
       hasImage: s.lastImage !== "",
     });
     try {
-      const count = await fetchLesson({ prompt, ...(s.lastImage ? { image: s.lastImage } : {}) }, thinking.signal, (beat) => {
+      const count = await fetchLesson({ prompt, deep: needsDeepThinking(question, s.lastImage !== ""), ...(s.lastImage ? { image: s.lastImage } : {}) }, thinking.signal, (beat) => {
         if (s.thinking !== thinking) return;
         trace(s.player, "beat", beat.say);
         lesson.add(beat);

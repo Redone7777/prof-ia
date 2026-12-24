@@ -14,6 +14,17 @@ export interface Beat {
 export interface LessonRequest {
   prompt: string;
   image?: string;
+  /** Vrai problème (exercice, calcul, code, incompréhension) : le cerveau réfléchit plus longtemps avant de répondre. */
+  deep?: boolean;
+}
+
+/** Mots d'un vrai problème : là, mieux vaut un prof qui réfléchit quelques secondes de plus qu'un prof qui se trompe. */
+const HARD = /(exercice|exo\b|d[ée]montr|prouv|preuve|th[ée]or[èe]me|calcul|r[ée]sou|[ée]quation|int[ée]gr|d[ée]riv|limite|matrice|probabilit|statisti|algorithm|complexit|r[ée]curren|r[ée]cursi|code|programme|fonction|bug|erreur|optimis|compar|diff[ée]rence|pourquoi|comment [çc]a marche|pas compris|comprends pas|r[ée]explique|autrement|[ée]tape par [ée]tape|exemple)/i;
+
+/** Faut-il laisser le cerveau réfléchir longtemps ? Oui pour une photo d'exercice, une longue question ou un vrai problème. */
+export function needsDeepThinking(question: string, hasImage: boolean): boolean {
+  if (hasImage) return true;
+  return question.trim().split(/\s+/).length > 20 || HARD.test(question);
 }
 
 const LOST_ESCAPE: Record<string, string> = { "\f": "\\f", "\b": "\\b", "\t": "\\t", "\r": "\\r" };

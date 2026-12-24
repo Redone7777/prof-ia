@@ -55,3 +55,24 @@ test("une clé sans crédits n'est pas essayée avec les autres modèles", async
   expect(await collect(streamLesson(b.makeClient, ["k1", "k2"], { prompt: "?" }))).toBe("ok");
   expect(b.calls.map((c) => `${c.params.model}/${c.key}`)).toEqual([`${BRAIN_MODELS[0]}/k1`, `${BRAIN_MODELS[0]}/k2`, `${BRAIN_MODELS[1]}/k2`]);
 });
+
+test("question difficile : le cerveau réfléchit plus (HIGH), sinon il répond vite (LOW)", async () => {
+  const b = brain(() => ["ok"]);
+  await collect(streamLesson(b.makeClient, ["k1"], { prompt: "?", deep: true }));
+  await collect(streamLesson(b.makeClient, ["k1"], { prompt: "?" }));
+  expect(b.calls.map((c) => c.params.config.thinkingConfig)).toEqual([{ thinkingLevel: "HIGH", includeThoughts: true }, { thinkingLevel: "LOW", includeThoughts: true }]);
+});
+test("un modèle qui réfléchit n'est pas pris pour un modèle muet, et sa réflexion n'est pas envoyée", async () => {
+  const calls: string[] = [];
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const thought = { candidates: [{ content: { parts: [{ text: "je cherche…", thought: true }] } }] };
+  const makeClient = (key: string): BrainClient => ({ models: { generateContentStream: async (p) => {
+    calls.push(p.model);
+    return (async function* () {
+      for (let i = 0; i < 6; i++) { await wait(10); yield thought; }
+      yield { candidates: [{ content: { parts: [{ text: "[{" }, { text: "}]" }] } }] };
+    })();
+  } } });
+  expect(await collect(streamLesson(makeClient, ["k1"], { prompt: "?", deep: true }, { firstTextMs: 25 }))).toBe("[{}]");
+  expect(calls).toEqual([BRAIN_MODELS[0]]);
+});

@@ -8,13 +8,19 @@ import { BRAIN_PROMPT } from "../shared/prompt.ts";
  * plus de 30 s avec une clé gratuite (essai du 20/12/2026).
  */
 export const BRAIN_MODELS = ["gemini-helium", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"] as const;
-/** Sans premier mot au bout de ce délai, on passe au modèle suivant. */
+/** Sans signe de vie (réflexion ou premier mot) pendant ce délai, on passe au modèle suivant. */
 export const FIRST_TEXT_MS = 12_000;
 
 const MINUTE = 60_000;
 
 export interface BrainClient {
-  models: { generateContentStream(params: { model: string; contents: object[]; config: object }): Promise<AsyncIterable<{ text?: string }>> };
+  models: { generateContentStream(params: { model: string; contents: object[]; config: object }): Promise<AsyncIterable<BrainChunk>> };
+}
+
+/** Morceau de réponse : du texte, ou un bout de réflexion du modèle (non envoyé à l'élève). */
+export interface BrainChunk {
+  text?: string;
+  candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
 }
 
 export interface LessonOptions {
@@ -50,17 +56,26 @@ export async function* streamLesson(
       let timer: ReturnType<typeof setTimeout> | undefined;
       let sent = false;
       try {
-        const silence = new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new Silent(`${model} ne répond pas (503)`)), firstTextMs);
-        });
+        let mute: (err: Error) => void = () => {};
+        const silence = new Promise<never>((_, reject) => { mute = reject; });
         silence.catch(() => {}); // si tout va bien, personne ne l'attend plus
+        // Chaque bout de réflexion prouve que le modèle travaille : le délai repart de zéro.
+        const arm = () => {
+          clearTimeout(timer);
+          timer = setTimeout(() => mute(new Silent(`${model} ne répond pas (503)`)), firstTextMs);
+        };
+        arm();
         const parts = open(makeClient(key), model, req, attempt.signal);
         for (;;) {
           const part = await (sent ? parts.next() : Promise.race([parts.next(), silence]));
           if (part.done) break;
+          if (part.value.thought) {
+            if (!sent) arm();
+            continue;
+          }
           sent = true;
           clearTimeout(timer);
-          yield part.value;
+          yield part.value.text;
         }
         if (sent) return;
         last = new Error(`${model} n'a rien répondu`);
@@ -82,17 +97,27 @@ export async function* streamLesson(
   throw last;
 }
 
-/** Textes non vides renvoyés par un modèle. */
-async function* open(client: BrainClient, model: string, req: LessonRequest, abortSignal: AbortSignal): AsyncGenerator<string, void> {
+/** Textes non vides renvoyés par un modèle, et ses signes de réflexion. */
+async function* open(client: BrainClient, model: string, req: LessonRequest, abortSignal: AbortSignal): AsyncGenerator<{ text: string; thought: boolean }, void> {
   const stream = await client.models.generateContentStream({
     model,
     contents: [{ role: "user", parts: [...(req.image ? [{ inlineData: { data: req.image, mimeType: "image/jpeg" } }] : []), { text: req.prompt }] }],
     config: {
       systemInstruction: BRAIN_PROMPT,
       responseMimeType: "application/json",
-      thinkingConfig: { thinkingLevel: "LOW" },
+      thinkingConfig: { thinkingLevel: req.deep ? "HIGH" : "LOW", includeThoughts: true },
       abortSignal,
     },
   });
-  for await (const part of stream) if (part.text) yield part.text;
+  for await (const chunk of stream) {
+    const parts = chunk.candidates?.[0]?.content?.parts;
+    if (!parts) {
+      if (chunk.text) yield { text: chunk.text, thought: false };
+      continue;
+    }
+    for (const p of parts) {
+      if (p.thought) yield { text: "", thought: true };
+      else if (p.text) yield { text: p.text, thought: false };
+    }
+  }
 }
