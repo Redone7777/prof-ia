@@ -215,6 +215,20 @@ async function fluid() {
   void t0;
 }
 
+async function noiseKeepsDrawings() {
+  const s = await scene(() => [
+    beat("Un.", text("a", "Premier")),
+    beat("Deux.", text("b", "Deuxième")),
+    beat("Trois.", text("c", "Troisième")),
+    beat("Quatre.", text("d", "Quatrième")),
+  ]);
+  s.live.seconds = 3;
+  await s.ask("Compte");
+  await until(() => s.spoken().length === 3, 12000); // « Trois. » se prépare pendant la fin de « Deux. »
+  s.send({ interrupted: true }); // un bruit coupe le prof (micro sans casque)
+  check(await until(async () => (await s.items()).join() === "a,b,c,d", 30000), `bruit : les dessins abandonnés sont refaits quand le prof reprend (${(await s.items()).join()})`);
+}
+
 async function studentDrawing() {
   const s = await scene(() => [beat("Voyons ta réponse.", { tool: "write_step", args: { id: "s1", number: 1, text: "On vérifie" } })]);
   const tool = (name) => s.page.locator(`label:has([data-testid='toolbar-${name}'])`).click();
@@ -289,7 +303,7 @@ try {
   await vite.listen();
   browser = await chromium.launch({ channel: "msedge", args: ["--autoplay-policy=no-user-gesture-required", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
   await written(); // seul d'abord : Vite prépare ses dépendances au premier chargement
-  await Promise.all([oral(), thinking(), stop(), fluid(), studentDrawing(), stopButton(), stopWhileThinking(), stopByVoice(), cutByWriting(), noise(), keySwitch(), keySwitchMic(), broken()]);
+  await Promise.all([oral(), thinking(), stop(), fluid(), noiseKeepsDrawings(), studentDrawing(), stopButton(), stopWhileThinking(), stopByVoice(), cutByWriting(), noise(), keySwitch(), keySwitchMic(), broken()]);
 } finally {
   await browser?.close();
   await vite.close();

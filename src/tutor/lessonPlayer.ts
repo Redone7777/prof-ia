@@ -22,8 +22,8 @@ interface Deps {
 /** Joue la leçon temps par temps : dessine, fait dire la phrase, et demande la suivante quand la voix finit. */
 export class LessonPlayer {
   private deps: Deps;
-  /** `heardAt` : moment où l'on commence à entendre ce temps (horloge `now`). */
-  private beats: { beat: Beat; drawn: boolean; heardAt?: number }[] = [];
+  /** `left` : dessins pas encore faits. `heardAt` : moment où l'on commence à entendre ce temps (horloge `now`). */
+  private beats: { beat: Beat; left: DrawCall[]; heardAt?: number }[] = [];
   private next = 0;
   /** Un temps est en train d'être dit (c'est `next - 1`). */
   private speaking = false;
@@ -49,7 +49,7 @@ export class LessonPlayer {
   }
 
   add(beat: Beat): void {
-    if (this.running) this.beats.push({ beat, drawn: false });
+    if (this.running) this.beats.push({ beat, left: [...beat.draw] });
   }
 
   /** Tous les temps sont arrivés. */
@@ -74,6 +74,17 @@ export class LessonPlayer {
     if (heard >= 0) this.next = heard; // la phrase entendue et celles déjà demandées sont à redire
     else if (this.speaking) this.next--;
     this.speaking = false;
+  }
+
+  /**
+   * Dessins abandonnés avant d'être faits (interruption, connexion perdue) : ils seront refaits quand leur
+   * phrase sera redite. Sans ça, le prof redisait la phrase et le tableau restait vide.
+   */
+  undrawn(calls: DrawCall[]): void {
+    for (const call of calls) {
+      const item = this.beats.find((b) => b.beat.draw.includes(call));
+      if (item && !item.left.includes(call)) item.left = item.beat.draw.filter((c) => c === call || item.left.includes(c));
+    }
   }
 
   /** Temps qu'on entend en ce moment (le dernier commencé), ou -1. */
@@ -160,8 +171,9 @@ export class LessonPlayer {
     this.speaking = true;
     this.busy = true;
     this.lastSign = now;
-    if (!item.drawn && item.beat.draw.length > 0) this.deps.draw(item.beat.draw);
-    item.drawn = true;
+    const calls = item.left;
+    item.left = [];
+    if (calls.length > 0) this.deps.draw(calls);
     this.deps.speak(item.beat.say);
   }
 

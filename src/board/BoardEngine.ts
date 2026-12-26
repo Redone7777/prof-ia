@@ -26,7 +26,8 @@ export interface BoardSnapshot {
   layout: LayoutState;
 }
 type El = Record<string, any> & { id: string; version: number };
-export type ApplyResult = { ok: true } | { ok: false; error: string };
+/** `cancelled` : abandonné par une interruption, rien n'a été dessiné. */
+export type ApplyResult = { ok: true } | { ok: false; error: string; cancelled?: true };
 
 export interface EngineDeps {
   api: BoardApi;
@@ -47,7 +48,7 @@ const DRAWING: Record<string, [string, string]> = {
 const AROUND = 150;
 
 const CANCEL = Symbol("annulé");
-const CANCELLED: ApplyResult = { ok: false, error: "annulé (interruption)" };
+const CANCELLED: ApplyResult = { ok: false, error: "annulé (interruption)", cancelled: true };
 const MARK_LABEL = { circle: "entouré", underline: "souligné", arrow: "pointé", marker: "surligné" } as const;
 const boardId = (e: El): string | undefined => e.customData?.boardId;
 /** Id d'un élément d'un exercice précédent (archivé par new_section). */

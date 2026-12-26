@@ -137,3 +137,19 @@ test("fluidité : interruption pendant la fin d'une phrase déjà envoyée en en
   clock.left = 0; clock.now += RESUME_AFTER_MS; p.tick();
   expect(said).toEqual(["A", "A"]);
 });
+test("dessin abandonné par une interruption : il est refait quand sa phrase est redite, les autres non", () => {
+  const drawn: string[] = [], said: string[] = [];
+  const clock = { now: 0, left: 0 };
+  const p = new LessonPlayer({ speak: (t) => said.push(t), draw: (d) => drawn.push(...d.map((c) => String(c.args.id))), now: () => clock.now, voicePlaying: () => clock.left > 0, bufferedSec: () => clock.left });
+  const b = beat("B");
+  p.start(); p.add(beat("A")); p.add(b); p.finish();
+  p.tick(); p.voice(); clock.left = 2; p.turnComplete();
+  p.tick(); // B demandée pendant la fin de A : son dessin attend dans la file
+  expect(drawn).toEqual(["A", "B"]);
+  p.interrupted(); // un bruit coupe le prof : la file est vidée…
+  p.undrawn(b.draw); // …et le dessin de B n'a jamais été fait
+  clock.left = 0; clock.now += RESUME_AFTER_MS; p.tick(); // A redite, déjà dessinée
+  p.voice(); p.turnComplete(); p.tick(); // puis B, redessinée
+  expect(said).toEqual(["A", "B", "A", "B"]);
+  expect(drawn).toEqual(["A", "B", "B"]);
+});

@@ -45,6 +45,11 @@ function trace(player: AudioPlayer | null, what: string, detail = "") {
 }
 type Capture = Awaited<ReturnType<typeof startCapture>>;
 
+interface Scheduled {
+  command: BoardCommand;
+  call: DrawCall;
+}
+
 function commandId(cmd: BoardCommand): string {
   return cmd.type === "highlight" ? `${cmd.targetId} (marquage)` : cmd.type === "new_section" ? "nouvelle partie" : cmd.id;
 }
@@ -72,7 +77,8 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     switching: null as Promise<void> | null,
     mic: null as MicSwitch<Capture> | null,
     player: null as AudioPlayer | null,
-    queue: null as DrawQueue<BoardCommand> | null,
+    /** Dessins programmés, avec l'appel du cerveau d'où ils viennent (pour les refaire s'ils sont abandonnés). */
+    queue: null as DrawQueue<Scheduled> | null,
     pendingIds: [] as string[],
     questionAt: 0,
     awaitingAudio: false,
@@ -119,18 +125,24 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
         continue;
       }
       s.pendingIds.push(commandId(parsed.command));
-      s.queue?.push(parsed.command);
+      s.queue?.push({ command: parsed.command, call: c });
     }
+  }, []);
+
+  /** Abandonne les dessins pas encore faits ; ils seront refaits si leur phrase est redite. */
+  const dropDrawings = useCallback(() => {
+    const s = r.current;
+    const dropped = s.queue?.clear() ?? [];
+    s.lesson?.undrawn(dropped.map((d) => d.call));
+    s.pendingIds = [];
+    engineRef.current?.cancelPending();
   }, []);
 
   /** Coupe le son et abandonne les dessins pas encore faits. */
   const silence = useCallback(() => {
-    const s = r.current;
-    s.player?.flush();
-    s.queue?.clear();
-    s.pendingIds = [];
-    engineRef.current?.cancelPending();
-  }, []);
+    r.current.player?.flush();
+    dropDrawings();
+  }, [dropDrawings]);
 
   /** Arrête le prof net : réflexion, voix et dessins. Il garde ce qu'il lui restait à dire, pour « continue ». */
   const stop = useCallback(() => {
@@ -260,9 +272,7 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
         s.slot.drop(); // ferme aussi la socket (goAway) ; ses événements suivants sont ignorés
         s.connected = false;
         s.player?.flush();
-        s.queue?.clear();
-        s.pendingIds = [];
-        engineRef.current?.cancelPending();
+        dropDrawings();
         s.lesson?.rewind();
         const reason = e.type === "closed" ? e.reason : e.message;
         const failure = keySwitchFor(reason, e.keyId, s.keySwitches);
@@ -322,11 +332,12 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     const s = r.current;
     if (!s.player) {
       s.player = new AudioPlayer();
-      s.queue = new DrawQueue<BoardCommand>(s.player, (cmd) => {
+      s.queue = new DrawQueue<Scheduled>(s.player, ({ command: cmd, call }) => {
         s.pendingIds.shift();
         trace(s.player, "draw", cmd.type + ":" + ("id" in cmd ? cmd.id : ""));
         void engineRef.current?.apply(cmd).then((res) => {
-          if (!res.ok) {
+          if (!res.ok && res.cancelled) s.lesson?.undrawn([call]);
+          else if (!res.ok) {
             console.warn("[tableau]", res.error);
             trace(s.player, "drawError", res.error);
           }
