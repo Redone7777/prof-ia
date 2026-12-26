@@ -270,3 +270,18 @@ test("ce que l'élève a dessiné lui-même : résumé pour le prof, et le prof 
   api.updateScene({ elements: api.getSceneElements().map((el: any) => (el.id === "u1" ? { ...el, text: "x = 4", version: 2 } : el)) });
   expect(e.studentVersion()).not.toBe(before);
 });
+test("écran large : un arbre étroit se met à droite de l'étape qui l'annonce, les étapes suivantes à gauche", async () => {
+  const wideApi = fakeApi() as any;
+  wideApi.getAppState = () => ({ width: 1500, height: 800, zoom: { value: 1 } });
+  const e = new BoardEngine(deps(wideApi));
+  await e.apply({ type: "write_text", id: "titre", text: "tryLock", style: "title" });
+  await e.apply({ type: "write_step", id: "s1", number: 1, text: "tryLock() renvoie vrai ou faux" });
+  await e.apply({ type: "draw_tree", id: "arbre", nodes: [{ id: "r", label: "tryLock()", children: ["a", "b"] }, { id: "a", label: "Faux", children: [] }, { id: "b", label: "Vrai", children: [] }] });
+  await e.apply({ type: "write_step", id: "s2", number: 2, text: "Si vrai : on entre" });
+  const box = (id: string) => e.items().find((i) => i.id === id)!.box;
+  expect(box("arbre").x).toBeGreaterThanOrEqual(box("s1").x + 760);
+  expect(box("arbre").y).toBe(box("s1").y);
+  expect(box("s2")).toMatchObject({ x: box("s1").x });
+  expect(box("s2").y).toBeLessThan(box("arbre").y + box("arbre").height); // à côté de l'arbre, pas dessous
+  expect(box("titre").y + box("titre").height).toBeLessThan(box("s1").y);
+});

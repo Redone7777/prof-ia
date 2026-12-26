@@ -14,7 +14,7 @@ Tout tourne en local, sur l'ordinateur de l'élève. Chaque utilisateur met ses 
 2. **Le cerveau** (`server/lesson.ts`, un modèle texte Gemini) répond en JSON, au fil de l'eau, par une liste de « temps » : `[{"say": "phrase à dire", "draw": [{"tool": "write_text", "args": {...}}]}]`. Son prompt est `BRAIN_PROMPT` dans `shared/prompt.ts`. Si un modèle est saturé ou épuisé, le serveur passe à la clé suivante, puis au modèle suivant (`BRAIN_MODELS`).
 3. **La voix** (Gemini Live, `src/live/session.ts`, modèle `LIVE_MODEL` dans `shared/liveConfig.ts`) n'a aucun outil. On lui envoie `DIS : <phrase>` et elle la lit. Ses réactions spontanées au micro ne sont ni jouées ni affichées.
 4. `src/tutor/lessonPlayer.ts` enchaîne les temps : il dessine, fait dire la phrase, attend que la voix ait fini, puis passe au temps suivant. Il gère aussi les interruptions et l'arrêt (bouton, Échap, « arrête »).
-5. **Le tableau** (`src/board/`) valide chaque dessin, le place dans une seule bande verticale qui ne s'efface jamais, puis le dessine dans Excalidraw avec un effet manuscrit. `src/sync/drawQueue.ts` cale les dessins sur la lecture audio.
+5. **Le tableau** (`src/board/`) valide chaque dessin, le place dans une bande qui descend et ne s'efface jamais (sur un écran large, un schéma ou du code se met à droite du texte qui l'annonce), puis le dessine dans Excalidraw avec un effet manuscrit. `src/sync/drawQueue.ts` cale les dessins sur la lecture audio.
 
 Le navigateur ne voit jamais les clés : le serveur lui délivre seulement un jeton Gemini Live temporaire (`server/token.ts`).
 

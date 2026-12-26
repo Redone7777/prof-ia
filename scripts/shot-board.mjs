@@ -61,6 +61,17 @@ const BOARDS = {
   decision: [
     ["draw_diagram",{"id":"dec","direction":"TD","nodes":[{"id":"i","label":"Calculer Δ = b² − 4ac"},{"id":"d","label":"Δ > 0 ?","shape":"diamond"},{"id":"o","label":"2 solutions","color":"green"},{"id":"z","label":"Δ = 0 ?","shape":"diamond"},{"id":"u","label":"1 solution","color":"green"},{"id":"x","label":"Aucune","color":"red"}],"edges":[{"from":"i","to":"d"},{"from":"d","to":"o","label":"oui"},{"from":"d","to":"z","label":"non"},{"from":"z","to":"u","label":"oui"},{"from":"z","to":"x","label":"non"}]}],
   ],
+  // Écran large (nom en « large- ») : schémas et code à droite du texte qui les annonce.
+  "large-trylock": [
+    ["write_text",{"id":"titre","text":"Le fonctionnement de tryLock","style":"title"}],
+    ["draw_diagram",{"id":"appel","direction":"LR","nodes":[{"id":"t","label":"Thread","color":"blue"},{"id":"l","label":"tryLock()","shape":"diamond","color":"orange"}],"edges":[{"from":"t","to":"l","label":"appelle"}]}],
+    ["write_step",{"id":"s1","number":1,"text":"tryLock() renvoie un booléen (vrai / faux)","color":"blue"}],
+    ["draw_tree",{"id":"arbre","nodes":[{"id":"r","label":"tryLock()","children":["f","v"]},{"id":"f","label":"Faux : autre tâche","children":[]},{"id":"v","label":"Vrai : on entre","children":[]}]}],
+    ["write_step",{"id":"s2","number":2,"text":"Si vrai : try-finally avec unlock() obligatoire","color":"green"}],
+    ["write_step",{"id":"s3","number":3,"text":"Si faux : pas de unlock (on ne possède pas le verrou)","color":"red"}],
+    ["write_code",{"id":"code","language":"java","code":"if (lock.tryLock()) {\n  try {\n    travail();\n  } finally {\n    lock.unlock();\n  }\n} else {\n  autreChose();\n}"}],
+    ["write_text",{"id":"note","text":"Jamais de unlock() sans tryLock() réussi","style":"note"}],
+  ],
   maths: [
     ["write_step",{"id":"m1","number":1,"text":"Dé 2 = 3 : $(1,3),(2,3),(3,3),(4,3),(5,3),(6,3)$"}],
     ["write_step",{"id":"m2","number":2,"text":"$|B| = 6 + 6 - 1 = 11$ issues"}],
@@ -95,7 +106,7 @@ try {
   browser = await chromium.launch({ channel: "msedge" });
   const jobs = seances.length ? seances.map((f) => [basename(f, ".json"), [], JSON.parse(readFileSync(f, "utf8")).board]) : Object.entries(BOARDS);
   for (const [name, calls, saved] of jobs) {
-    const page = await browser.newPage({ viewport: { width: 1500, height: 950 } });
+    const page = await browser.newPage({ viewport: { width: name.startsWith("large-") ? 1950 : 1500, height: 950 } });
     page.on("pageerror", (e) => fail(`${name} : ${e.message}`));
     await page.route((url) => url.pathname.startsWith("/api/"), (route) =>
       route.fulfill({ json: route.request().method() === "GET" ? [] : { ok: true } }));

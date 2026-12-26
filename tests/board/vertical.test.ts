@@ -45,3 +45,15 @@ test("séance enregistrée avec un cadre de code trop petit : il est élargi", (
   const widths = Object.fromEntries((toVertical(snap as any).elements as any[]).map((e) => [e.id, e.width]));
   expect(widths).toEqual({ cadre: 246, code: 218, autre: 100 });
 });
+test("tableau en deux colonnes (schéma à côté du texte) : rien ne bouge à la réouverture", () => {
+  const snap = {
+    elements: [el("t", "t1", 40, 40), el("f", "f1", 848, 40), el("t2", "t2", 40, 118)],
+    files: {}, part: 0,
+    items: [item("t1", 40, 40), item("f1", 848, 40), item("t2", 40, 118)],
+    layout: { v: 2, order: ["t1", "f1", "t2"], boxes: { t1: { x: 40, y: 40, width: 100, height: 50 }, f1: { x: 848, y: 40, width: 100, height: 50 }, t2: { x: 40, y: 118, width: 100, height: 50 } } },
+  };
+  const v = toVertical(snap as any);
+  expect(at(v)).toEqual({ t: [40, 40], f: [848, 40], t2: [40, 118] });
+  expect(v.layout).toMatchObject({ v: 2, order: ["t1", "f1", "t2"] });
+  expect(v.layout.boxes.f1).toEqual({ x: 848, y: 40, width: 100, height: 50 });
+});

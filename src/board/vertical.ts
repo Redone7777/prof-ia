@@ -41,8 +41,10 @@ export function toVertical(snap: BoardSnapshot): BoardSnapshot {
     if (!boxes.has(id)) boxes.set(id, bounds(own.length > 0 ? own : els));
   }
 
-  // Colonnes d'origine, de gauche à droite, et leur déplacement vers la bande.
-  const columnOf = (x: number) => Math.max(0, Math.round((x - originX) / OLD_PITCH));
+  // Colonnes d'origine, de gauche à droite, et leur déplacement vers la bande. Un tableau en deux colonnes
+  // (schémas à côté du texte, v2) est déjà à la bonne place : une seule « colonne », rien ne bouge.
+  const twoColumns = snap.layout.v === 2;
+  const columnOf = (x: number) => (twoColumns ? 0 : Math.max(0, Math.round((x - originX) / OLD_PITCH)));
   const columns = new Map<number, string[]>();
   for (const [id, b] of boxes) columns.set(columnOf(b.x), [...(columns.get(columnOf(b.x)) ?? []), id]);
   const order: string[] = [];
@@ -58,7 +60,7 @@ export function toVertical(snap: BoardSnapshot): BoardSnapshot {
     order.push(...ids);
   }
   const shiftAt = (x: number) => {
-    const column = Math.max(0, Math.floor((x - originX / 2) / OLD_PITCH));
+    const column = twoColumns ? 0 : Math.max(0, Math.floor((x - originX / 2) / OLD_PITCH));
     return shifts.findLast((s) => s.column <= column) ?? { dx: 0, dy: 0 };
   };
   const moveBox = (b: Box): Box => {
@@ -85,6 +87,7 @@ export function toVertical(snap: BoardSnapshot): BoardSnapshot {
       order,
       boxes: Object.fromEntries(order.map((id) => [id, moveBox(boxes.get(id)!)])),
       section: snap.layout.section ?? false,
+      ...(twoColumns ? { v: 2 as const } : {}),
     },
   };
 }

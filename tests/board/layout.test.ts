@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import { Layout } from "../../src/board/layout.ts";
 import type { Box } from "../../src/board/types.ts";
 
@@ -99,6 +99,56 @@ test("snapshot / restore : la mise en page reprend exactement où elle en était
 test("le prof écrit sous ce que l'élève a dessiné, pas par-dessus", () => {
   const l = new Layout();
   l.place("a", { width: 100, height: 50 }); // y 40 → 90
-  expect(l.place("b", { width: 100, height: 50 }, 300).box.y).toBe(300 + 28);
-  expect(l.place("c", { width: 100, height: 50 }, 100).box.y).toBe(328 + 50 + 28); // dessin plus haut : rien ne change
+  expect(l.place("b", { width: 100, height: 50 }, { floor: 300 }).box.y).toBe(300 + 28);
+  expect(l.place("c", { width: 100, height: 50 }, { floor: 100 }).box.y).toBe(328 + 50 + 28); // dessin plus haut : rien ne change
+});
+
+describe("deux colonnes sur un écran large : un schéma se met à côté du texte qui l'annonce", () => {
+  const wide = () => new Layout({ columnWidth: 1400 });
+  const RIGHT = 40 + 760 + 48;
+  test("le schéma va à droite du texte, et les textes suivants continuent à gauche, à côté de lui", () => {
+    const l = wide();
+    l.place("t1", { width: 600, height: 35 }, { kind: "text" });
+    expect(l.place("f", { width: 400, height: 266 }, { kind: "figure" }).box).toEqual({ x: RIGHT, y: 40, width: 400, height: 266 });
+    expect(l.place("t2", { width: 500, height: 35 }, { kind: "text" }).box).toEqual({ x: 40, y: 40 + 35 + 28, width: 500, height: 35 });
+    expect(l.place("t3", { width: 500, height: 35 }, { kind: "text" }).box.y).toBe(103 + 35 + 28);
+    // Un titre ou un bloc large passe sous tout ce qui précède, schéma compris.
+    expect(l.place("titre", { width: 300, height: 42 }, { kind: "full" }).box).toMatchObject({ x: 40, y: 40 + 266 + 28 });
+  });
+  test("le texte suivant passe aussi sous le schéma s'il est trop large pour rester à gauche", () => {
+    const l = wide();
+    l.place("t1", { width: 600, height: 35 }, { kind: "text" });
+    l.place("f", { width: 400, height: 266 }, { kind: "figure" });
+    expect(l.place("t2", { width: 900, height: 35 }, { kind: "text" }).box.y).toBe(40 + 266 + 28);
+  });
+  test("un schéma trop large pour la colonne de droite passe dessous, sur toute la largeur", () => {
+    const l = wide();
+    l.place("t1", { width: 600, height: 35 }, { kind: "text" });
+    expect(l.place("f", { width: 900, height: 200 }, { kind: "figure" }).box).toMatchObject({ x: 40, y: 40 + 35 + 28 });
+  });
+  test("après un titre ou un autre schéma, le schéma ne se met pas à côté", () => {
+    const l = wide();
+    l.place("titre", { width: 300, height: 42 }, { kind: "full" });
+    expect(l.place("f", { width: 400, height: 100 }, { kind: "figure" }).box).toMatchObject({ x: 40, y: 40 + 42 + 28 });
+    expect(l.place("g", { width: 400, height: 100 }, { kind: "figure" }).box).toMatchObject({ x: 40, y: 110 + 100 + 28 });
+  });
+  test("un schéma qui ne pourrait commencer qu'après la fin de son texte passe dessous, à gauche", () => {
+    const l = wide();
+    l.place("t1", { width: 600, height: 35 }, { kind: "text" });
+    l.place("f", { width: 400, height: 266 }, { kind: "figure" });
+    l.place("t2", { width: 600, height: 35 }, { kind: "text" });
+    // La colonne de droite est prise par f jusqu'à 306 : g serait loin de t2.
+    expect(l.place("g", { width: 400, height: 100 }, { kind: "figure" }).box).toMatchObject({ x: 40, y: 40 + 266 + 28 });
+  });
+  test("écran étroit : une seule colonne, comme avant", () => {
+    const l = new Layout({ columnWidth: 760 });
+    l.place("t1", { width: 600, height: 35 }, { kind: "text" });
+    expect(l.place("f", { width: 300, height: 100 }, { kind: "figure" }).box).toMatchObject({ x: 40, y: 40 + 35 + 28 });
+  });
+  test("le tableau enregistré garde ses deux colonnes", () => {
+    const l = wide();
+    l.place("t1", { width: 600, height: 35 }, { kind: "text" });
+    l.place("f", { width: 400, height: 266 }, { kind: "figure" });
+    expect(l.snapshot().v).toBe(2);
+  });
 });

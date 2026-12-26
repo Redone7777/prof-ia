@@ -1,7 +1,7 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { BinaryFileData, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { Animator, frameOf, localProgress, type AnimationMode } from "./animate.ts";
-import { Layout, type LayoutConfig, type LayoutState } from "./layout.ts";
+import { Layout, type BlockKind, type LayoutConfig, type LayoutState } from "./layout.ts";
 import { renderCommand, renderHighlight, type BlockCommand, type RenderContext } from "./render.ts";
 import { derivationRoot } from "./derivation.ts";
 import { treeRoot } from "./tree.ts";
@@ -37,6 +37,12 @@ export interface EngineDeps {
   animate?: boolean;
   /** Image d'une partie du tableau (dessins de l'élève et ce qui les entoure), pour la montrer au prof. */
   exportImage?: (elements: unknown[], files: Record<string, unknown>) => Promise<Blob>;
+}
+
+/** Textes dans la colonne de gauche, schémas et code à leur droite quand ils y tiennent, titres en travers. */
+function kindOf(cmd: BlockCommand): BlockKind {
+  if (cmd.type === "write_text") return cmd.style === "title" ? "full" : "text";
+  return cmd.type === "write_step" || cmd.type === "write_formula" ? "text" : "figure";
 }
 
 /** Noms des dessins de l'élève, au singulier et au pluriel. */
@@ -207,7 +213,7 @@ export class BoardEngine {
     if (converted.length === 0) throw new Error(`rien à dessiner pour ${id}`);
     const local = bounds(converted);
     const size = { width: local.width, height: local.height };
-    const { box, moved } = after ? this.layout.insertAfter(after, id, size) : this.layout.place(id, size, this.studentFloor());
+    const { box, moved } = after ? this.layout.insertAfter(after, id, size) : this.layout.place(id, size, { floor: this.studentFloor(), kind: kindOf(cmd) });
     const dx = box.x - local.x;
     const dy = box.y - local.y;
     const fresh = converted.map((e) => ({ ...e, x: e.x + dx, y: e.y + dy, customData: { ...e.customData, boardId: id } }) as El);
