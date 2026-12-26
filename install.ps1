@@ -2,6 +2,9 @@
 #   irm https://raw.githubusercontent.com/Redone7777/prof-ia/main/install.ps1 | iex
 # Dossier : $HOME\prof-ia (autre dossier : $env:PROF_IA_DIR). Tes clés et tes séances (data\) sont gardées.
 # Compatible Windows PowerShell 5.1 : pas de ?? ni d'opérateur ternaire.
+# Tout est dans une fonction : avec « irm | iex », un exit fermerait la fenêtre de l'utilisateur avant qu'il lise l'erreur,
+# et les réglages ($ErrorActionPreference…) changeraient sa session.
+function Install-ProfIA {
 $ErrorActionPreference = "Stop"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
@@ -10,9 +13,7 @@ $MinNode = 26
 $Dir = if ($env:PROF_IA_DIR) { $env:PROF_IA_DIR } else { Join-Path $HOME "prof-ia" }
 
 function Stop-Install([string]$Message) {
-  Write-Host ""
-  Write-Host $Message -ForegroundColor Red
-  exit 1
+  throw [System.Exception]::new($Message)
 }
 
 function Get-NodeMajor {
@@ -95,7 +96,15 @@ if (-not $env:PROF_IA_NO_SHORTCUT) { try {
 # 4. Lancement (installe les dépendances la première fois, puis ouvre le navigateur).
 if ($env:PROF_IA_NO_LAUNCH) {
   Write-Host "Prof IA est installé dans $Dir." -ForegroundColor Green
-  exit 0
+  return
 }
 Set-Location $Dir
 & node (Join-Path $Dir "scripts\lancer.mjs")
+}
+
+try {
+  Install-ProfIA
+} catch {
+  Write-Host ""
+  Write-Host $_.Exception.Message -ForegroundColor Red
+}
