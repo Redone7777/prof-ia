@@ -312,6 +312,32 @@ async function studentDrawing() {
   check(await until(() => s.page.getByTestId("brain").textContent().then((t) => t === "Cerveau : Claude", () => false)), "en-tête : on voit quel cerveau a préparé la réponse");
 }
 
+async function editMessage() {
+  const s = await scene((_p, n) => (n === 1
+    ? [beat("La boucle for répète.", text("for", "Boucle for")), beat("Tu veux un exemple ?")]
+    : [beat("Un sémaphore compte les places libres.", text("sem", "Sémaphore"))]));
+  await s.ask("l'instruction for en Java");
+  await until(() => s.spoken().length === 2);
+  const messages = s.page.getByTestId("messages");
+  await messages.getByText("l'instruction for en Java").hover();
+  await s.page.getByRole("button", { name: "Corriger ce message" }).click();
+  const box = s.page.getByLabel("Message corrigé");
+  check(await box.inputValue() === "l'instruction for en Java", "correction : le message s'ouvre avec son texte");
+  await box.press("Escape");
+  check(await until(async () => !(await box.isVisible())) && await messages.innerText().then((t) => t.includes("La boucle for répète.")), "correction : Échap annule sans rien changer");
+  await messages.getByText("l'instruction for en Java").hover();
+  await s.page.getByRole("button", { name: "Corriger ce message" }).click();
+  await box.fill("les sémaphores en Java");
+  if (process.argv[2]) await s.page.getByRole("complementary", { name: "Conversation" }).screenshot({ path: join(process.argv[2], "correction.png") });
+  await box.press("Enter");
+  check(await until(() => s.spoken().at(-1) === "Un sémaphore compte les places libres."), "correction : le prof répond à la version corrigée");
+  const shown = await messages.innerText();
+  check(shown.includes("les sémaphores en Java") && !shown.includes("instruction for") && !shown.includes("La boucle for répète."), "correction : l'ancienne version et sa réponse quittent la conversation");
+  const body = s.bodies[1] ?? {};
+  check(/« l'instruction for en Java »/.test(body.prompt ?? "") && /les sémaphores en Java$/.test(body.prompt ?? "") && !/La boucle for/.test(body.history ?? ""), "correction : le cerveau sait quoi oublier et ne revoit pas l'ancienne réponse");
+  check(await until(async () => (await s.items()).join() === "for,sem"), "correction : le tableau ne s'efface pas, la nouvelle réponse s'écrit à la suite");
+}
+
 async function noise() {
   const s = await scene(() => [beat("Un.", text("a", "A")), beat("Deux.")]);
   let cut = true;
@@ -353,7 +379,7 @@ try {
   await written(); // seul d'abord : Vite prépare ses dépendances au premier chargement
   await Promise.all([oral(), thinking(), stop(), fluid(), noiseKeepsDrawings(), studentDrawing(), library(), claudeMenu(),
     sessionEnds("préavis de fin de session", (s) => s.raw({ goAway: { timeLeft: "10s" } })),
-    sessionEnds("session coupée net", (s) => s.close(1011, "Internal error encountered.")), stopButton(), stopWhileThinking(), stopByVoice(), cutByWriting(), noise(), keySwitch(), keySwitchMic(), broken()]);
+    sessionEnds("session coupée net", (s) => s.close(1011, "Internal error encountered.")), stopButton(), stopWhileThinking(), stopByVoice(), cutByWriting(), editMessage(), noise(), keySwitch(), keySwitchMic(), broken()]);
 } finally {
   await browser?.close();
   await vite.close();

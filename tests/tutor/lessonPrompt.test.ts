@@ -48,3 +48,12 @@ test("la conversation est à part : un cerveau qui s'en souvient déjà (session
   expect(r.prompt).toContain("title : titre : LTL");
   expect(build({}).history).toBe("");
 });
+test("message corrigé : le cerveau sait qu'il doit oublier l'ancienne version et ce qui a suivi", () => {
+  const p = build({ question: "les sémaphores", corrected: "l'instruction for" }).prompt;
+  expect(p).toContain("« l'instruction for »");
+  expect(p).toMatch(/corrigé/);
+  expect(p).toMatch(/Ne tiens plus compte/);
+});
+test("sans correction, rien n'est signalé", () => {
+  expect(build({}).prompt).not.toMatch(/corrigé/);
+});

@@ -80,6 +80,18 @@ button { font: inherit; cursor: pointer; }
 .msg p { margin: 0; padding: 10px 12px; border-radius: 12px 12px 12px 4px; background: var(--ground); }
 .msg-user { align-self: flex-end; align-items: flex-end; max-width: 85%; }
 .msg-user p { border-radius: 12px 12px 4px 12px; background: var(--blue-soft); }
+/* Correction d'un message : crayon discret, visible au survol ou au clavier. */
+.msg-edit { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; opacity: 0; transition: opacity 0.15s; }
+.msg:hover .msg-edit, .msg-edit:focus-visible { opacity: 1; }
+.msg-edit:hover { background: var(--ground); color: var(--ink); }
+@media (hover: none) { .msg-edit { opacity: 1; } }
+.msg-editing { display: flex; flex-direction: column; gap: 6px; width: 100%; min-width: 240px; }
+.msg-editing textarea { font: inherit; padding: 10px 12px; border: 1px solid var(--blue); border-radius: 12px; resize: vertical; background: #fff; color: var(--ink); }
+.msg-editing textarea:focus { outline: none; box-shadow: 0 0 0 3px var(--blue-soft); }
+.msg-editing-actions { display: flex; gap: 6px; justify-content: flex-end; }
+.msg-editing-actions button { font: inherit; font-size: 14px; padding: 6px 12px; border-radius: 8px; cursor: pointer; }
+.msg-cancel { border: 1px solid var(--line); background: #fff; color: var(--ink-2); }
+.msg-send { border: 1px solid var(--blue); background: var(--blue); color: #fff; font-weight: 600; }
 .msg-tag { font-size: 12px; font-weight: 600; color: var(--orange-ink); }
 .msg-tag + p { background: var(--orange-soft); }
 /* Le prof réfléchit : bulle dans la conversation et pastille sur le tableau */

@@ -20,6 +20,8 @@ export interface TranscriptState {
 export type TranscriptAction =
   | { type: "chunk"; role: ChatMessage["role"]; text: string }
   | { type: "sent"; text: string; image?: string; whileSpeaking: boolean }
+  /** L'élève corrige un de ses messages (souvent mal compris par le micro) : la suite de la conversation repart de là. */
+  | { type: "edited"; index: number; text: string }
   | { type: "interrupted" }
   | { type: "turnEnd" }
   /** Rouvrir une séance enregistrée (liste vide : nouvelle séance). */
@@ -60,6 +62,8 @@ export function transcriptReducer(state: TranscriptState, action: TranscriptActi
         pendingInterrupt: false,
         expectInterrupt: action.whileSpeaking,
       };
+    case "edited":
+      return { ...initialTranscript, messages: [...state.messages.slice(0, action.index), { role: "user", text: action.text }] };
     case "interrupted":
       return state.expectInterrupt
         ? { ...state, lastRole: null, expectInterrupt: false }

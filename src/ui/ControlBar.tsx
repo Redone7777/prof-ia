@@ -81,11 +81,11 @@ export function ControlBar({ status, micOn, busy, onStop, level, onToggleMic, on
     return () => cancelAnimationFrame(frame);
   }, [level]);
 
-  // Échap arrête le prof, sauf si la touche sert à fermer un menu ouvert.
+  // Échap arrête le prof, sauf si la touche sert à fermer un menu ouvert ou à annuler une correction.
   useEffect(() => {
     if (!busy) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !document.querySelector(".keys-panel")) onStop();
+      if (e.key === "Escape" && !document.querySelector(".keys-panel, .msg-editing")) onStop();
     };
     document.addEventListener("keydown", onKey, true);
     return () => document.removeEventListener("keydown", onKey, true);

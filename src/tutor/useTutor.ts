@@ -172,7 +172,7 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
   }, [silence]);
 
   /** Envoie la question au cerveau et joue sa réponse ; remplace la leçon en cours. */
-  const launch = useCallback(async (question: string) => {
+  const launch = useCallback(async (question: string, corrected?: string) => {
     const s = r.current;
     const lesson = s.lesson;
     if (!lesson) return;
@@ -207,6 +207,7 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
       hasImage: s.lastImage !== "",
       student,
       hasBoardImage: boardImage !== "",
+      ...(corrected ? { corrected } : {}),
     });
     try {
       const count = await fetchLesson({ prompt, ...(history ? { history } : {}), ...(seanceRef.current ? { seance: seanceRef.current } : {}), deep: needsDeepThinking(question, s.lastImage !== "" || boardImage !== ""), ...(s.lastImage ? { image: s.lastImage } : {}), ...(boardImage ? { board: boardImage } : {}) }, thinking.signal, (beat) => {
@@ -499,10 +500,11 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
   }, []);
 
   /** Question écrite : le cerveau prépare la réponse pendant que la session vocale s'ouvre. */
-  const submit = useCallback((text: string, question: string, image?: string) => {
+  const submit = useCallback((text: string, question: string, image?: string, edit?: { index: number; old: string }) => {
     const s = r.current;
     ensurePlayer();
-    dispatch({ type: "sent", text, ...(image ? { image } : {}), whileSpeaking: !!s.player?.isPlaying() });
+    if (edit) dispatch({ type: "edited", index: edit.index, text });
+    else dispatch({ type: "sent", text, ...(image ? { image } : {}), whileSpeaking: !!s.player?.isPlaying() });
     s.lesson?.cut();
     silence();
     s.questionAt = performance.now();
@@ -511,9 +513,22 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     s.launchedVoice = "";
     setError(null);
     trace(s.player, "question", question);
-    void launch(question);
+    void launch(question, edit?.old);
     void ensureSession();
   }, [launch, silence, ensurePlayer, ensureSession]);
+
+  /** L'élève corrige un de ses messages : la conversation repart de là et le prof répond à la version corrigée. */
+  const editMessage = useCallback((index: number, text: string) => {
+    const t = text.trim();
+    const old = messagesRef.current[index];
+    if (!t || old?.role !== "user" || t === old.text) return;
+    // La réponse à l'ancienne version est abandonnée : rien à reprendre ensuite.
+    r.current.thinking?.abort();
+    r.current.lesson?.cancel();
+    // Le cerveau ne doit voir que la conversation d'avant ce message.
+    messagesRef.current = messagesRef.current.slice(0, index);
+    submit(t, t, undefined, { index, old: old.text });
+  }, [submit]);
 
   const sendText = useCallback(async (text: string) => {
     const t = text.trim();
@@ -578,5 +593,5 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     return s.player?.isPlaying() ? s.player.level() : (s.mic?.active?.level() ?? 0);
   }, []);
 
-  return { status, messages: transcript.messages, latencyMs, brain, micOn, boardItems, pendingDraws, thinking, error, stop, toggleMic, sendText, sendImage, reconnect, switchSeance, setSeance, level };
+  return { status, messages: transcript.messages, latencyMs, brain, micOn, boardItems, pendingDraws, thinking, error, stop, toggleMic, sendText, sendImage, editMessage, reconnect, switchSeance, setSeance, level };
 }

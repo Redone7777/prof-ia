@@ -59,3 +59,22 @@ test("l'espace entre deux temps ne crée pas de message vide", () => {
   expect(run({ type: "chunk", role: "prof", text: " " })).toEqual([]);
   expect(run({ type: "chunk", role: "prof", text: "A." }, { type: "chunk", role: "prof", text: " " }, { type: "chunk", role: "prof", text: "B." })).toEqual([{ role: "prof", text: "A. B." }]);
 });
+test("corriger un message de l'élève le remplace et retire tout ce qui le suivait", () => {
+  const before = run(
+    { type: "sent", text: "l'instruction for", whileSpeaking: false },
+    { type: "chunk", role: "prof", text: "La boucle for…" },
+    { type: "turnEnd" },
+    { type: "sent", text: "Et en Python ?", whileSpeaking: false },
+  );
+  const state = { ...initialTranscript, messages: before };
+  expect(reduce(state, { type: "edited", index: 0, text: "les sémaphores" }).messages).toEqual([{ role: "user", text: "les sémaphores" }]);
+});
+test("après une correction, la réponse du prof s'écrit dans un nouveau message", () => {
+  const messages = run(
+    { type: "sent", text: "a", whileSpeaking: false },
+    { type: "chunk", role: "prof", text: "réponse" },
+    { type: "edited", index: 0, text: "b" },
+    { type: "chunk", role: "prof", text: "nouvelle réponse" },
+  );
+  expect(messages).toEqual([{ role: "user", text: "b" }, { role: "prof", text: "nouvelle réponse" }]);
+});

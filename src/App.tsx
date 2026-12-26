@@ -71,7 +71,7 @@ function TutorPage() {
             onSendImage={(f, text) => void tutor.sendImage(f, text)}
           />
         </div>
-        <Sidebar messages={tutor.messages} items={tutor.boardItems} thinking={tutor.thinking} />
+        <Sidebar messages={tutor.messages} items={tutor.boardItems} thinking={tutor.thinking} onEdit={tutor.editMessage} />
       </main>
     </div>
   );
