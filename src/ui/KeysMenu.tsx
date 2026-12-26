@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { KeyInfo } from "../../shared/keys.ts";
-import { addKey, getClaude, KEYS_CHANGED, listKeys, removeKey } from "../keys/api.ts";
-import { describeClaude, type ClaudeInfo } from "../keys/claude.ts";
+import { addKey, getClaude, KEYS_CHANGED, listKeys, removeKey, setClaudeModel } from "../keys/api.ts";
+import { describeClaude, MODEL_CHOICES, type ClaudeInfo, type ClaudeModelChoice } from "../keys/claude.ts";
 
 const time = (t: number) => new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 
@@ -30,9 +30,10 @@ function SparkIcon() {
 }
 
 /** Claude Code : cerveau principal s'il est connecté, Gemini en secours. */
-function ClaudeRow({ info }: { info: ClaudeInfo }) {
+function ClaudeRow({ info, onModel }: { info: ClaudeInfo; onModel: (m: ClaudeModelChoice) => void }) {
   const d = describeClaude(info);
   return (
+    <>
     <div className="keys-row keys-claude" data-testid="claude-status" data-status={info.status}>
       <span className={`keys-icon keys-icon-${d.tone}`}><SparkIcon /></span>
       <span className="keys-main">
@@ -45,6 +46,17 @@ function ClaudeRow({ info }: { info: ClaudeInfo }) {
       </span>
       <span className="keys-remove-placeholder" aria-hidden="true" />
     </div>
+    {info.model && (
+      <div className="keys-models" role="radiogroup" aria-label="Modèle de Claude">
+        {MODEL_CHOICES.map((m) => (
+          <button key={m.id} type="button" role="radio" aria-checked={info.model === m.id} className="keys-model" onClick={() => onModel(m.id)}>
+            <span className="keys-model-name">{m.label}</span>
+            <span className="keys-model-hint">{m.hint}</span>
+          </button>
+        ))}
+      </div>
+    )}
+    </>
   );
 }
 
@@ -134,7 +146,7 @@ export function KeysMenu() {
           {claude && (
             <>
               <div className="keys-section">Cerveau principal</div>
-              <div className="keys-list"><ClaudeRow info={claude} /></div>
+              <div className="keys-list"><ClaudeRow info={claude} onModel={(model) => void setClaudeModel(model).then((r) => setClaude({ ...claude, model: r.model }), (err) => setError(err instanceof Error ? err.message : String(err)))} /></div>
               <div className="keys-section">Clés Gemini · voix du prof{claude.status === "connected" ? " et secours" : ""}</div>
             </>
           )}

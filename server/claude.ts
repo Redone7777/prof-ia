@@ -33,6 +33,12 @@ const RECHECK_MS = 5 * MINUTE;
 export const IDLE_MS = 30 * MINUTE;
 
 interface SessionSpec { id: string; resume: boolean }
+
+/** Modèles proposés à l'élève : Sonnet (le plus efficace) ou Haiku (le plus rapide). Jamais Opus : trop gourmand pour l'abonnement. */
+export const CLAUDE_MODELS = ["sonnet", "haiku"] as const;
+export type ClaudeModel = (typeof CLAUDE_MODELS)[number];
+/** Effort toujours moyen : assez de réflexion pour un cours, sans faire attendre l'élève. */
+export const CLAUDE_EFFORT = "medium";
 export interface ClaudeAuth { loggedIn: boolean; plan?: string }
 
 /**
@@ -110,6 +116,7 @@ interface Session {
   started: boolean;
   /** Dernière question envoyée, à renvoyer si la session doit être reprise. */
   pending?: string;
+  model: ClaudeModel;
 }
 
 export interface ClaudeBrainOptions {
@@ -119,8 +126,9 @@ export interface ClaudeBrainOptions {
   systemPromptFile: string;
   /** Connecté ? Avec l'abonnement si on le connaît (pro, max…). */
   checkAuth: () => Promise<boolean | ClaudeAuth>;
-  model?: string;
-  effort?: string;
+  model?: ClaudeModel;
+  /** Prévenu quand l'élève change de modèle : le serveur l'enregistre pour la prochaine fois. */
+  onModelChange?: (model: ClaudeModel) => void;
   /** Attente maximale de la fin d'un tour coupé avant de relancer la session. */
   stuckMs?: number;
 }
@@ -133,9 +141,19 @@ export class ClaudeBrain {
   /** Abonnement Claude de l'utilisateur, affiché dans le menu Clés API. */
   plan?: string;
 
+  /** Modèle des prochaines questions, choisi dans le menu Clés API. */
+  model: ClaudeModel;
+
   private opts: ClaudeBrainOptions;
   constructor(opts: ClaudeBrainOptions) {
     this.opts = opts;
+    this.model = opts.model ?? "sonnet";
+  }
+
+  setModel(model: ClaudeModel): void {
+    if (!CLAUDE_MODELS.includes(model)) throw new Error(`modèle inconnu : ${String(model)} (sonnet ou haiku)`);
+    this.model = model;
+    this.opts.onModelChange?.(model);
   }
 
   /** `force` : revérifie tout de suite (l'utilisateur vient peut-être de se connecter). */
@@ -183,7 +201,14 @@ export class ClaudeBrain {
       }
     }
     if (signal.aborted) return;
+    // Modèle changé depuis la dernière question : la session est reprise avec le nouveau, son contexte compris.
+    const old = this.sessions.get(key);
+    if (old && old.model !== this.model) {
+      this.sessions.delete(key);
+      old.proc.kill();
+    }
     const s = this.session(key);
+    if (old && old !== s) s.synced = old.synced;
     const turn = new Turn();
     s.turn = turn;
     s.lastUsed = Date.now();
@@ -219,11 +244,11 @@ export class ClaudeBrain {
     this.known.add(key);
     const proc = this.opts.spawn(claudeArgs({
       systemPromptFile: this.opts.systemPromptFile,
-      model: this.opts.model ?? "opus",
-      effort: this.opts.effort ?? "high",
+      model: this.model,
+      effort: CLAUDE_EFFORT,
       session: { id, resume },
     }), this.opts.cwd);
-    const s: Session = { proc, synced: false, turn: null, lastUsed: Date.now(), started: false };
+    const s: Session = { proc, synced: false, turn: null, lastUsed: Date.now(), started: false, model: this.model };
     this.sessions.set(key, s);
     proc.onLine((line) => this.onLine(s, line));
     proc.onExit((code, stderr) => {

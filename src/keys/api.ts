@@ -1,5 +1,5 @@
 import type { KeyFailure, KeyInfo } from "../../shared/keys.ts";
-import type { ClaudeInfo } from "./claude.ts";
+import type { ClaudeInfo, ClaudeModelChoice } from "./claude.ts";
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, { ...init, headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) } });
@@ -24,3 +24,4 @@ export async function reportKeyFailure(id: string, failure: KeyFailure): Promise
 
 /** État de Claude Code ; `check` : le serveur revérifie tout de suite (menu ouvert). */
 export const getClaude = (check = false) => call<ClaudeInfo>(`/api/claude${check ? "?check=1" : ""}`);
+export const setClaudeModel = (model: ClaudeModelChoice) => call<{ model: ClaudeModelChoice }>("/api/claude", { method: "POST", body: JSON.stringify({ model }) });

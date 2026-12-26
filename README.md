@@ -29,7 +29,7 @@ Les clés restent sur ton ordinateur. Ne partage jamais tes clés ni le dossier 
 
 Si [Claude Code](https://claude.com/claude-code) est installé et connecté sur ton ordinateur (`claude` dans un terminal), c'est lui qui prépare les explications : il est plus rapide et réfléchit mieux. Gemini reste la voix du prof, et prend le relais si Claude est indisponible ou si la limite de ton abonnement est atteinte. L'en-tête affiche quel cerveau a répondu.
 
-Chaque séance garde sa propre conversation avec Claude : il se souvient de tout ce qui s'y est dit, même quand tu rouvres la séance plus tard. Pour ne pas utiliser Claude : `PROF_IA_CLAUDE=off npm run dev`.
+Dans le menu **Clés API**, tu choisis le modèle de Claude : **Sonnet** (le plus efficace, par défaut) ou **Haiku** (le plus rapide). Chaque séance garde sa propre conversation avec Claude : il se souvient de tout ce qui s'y est dit, même quand tu rouvres la séance plus tard. Pour ne pas utiliser Claude : `PROF_IA_CLAUDE=off npm run dev`.
 
 ## Utiliser
 

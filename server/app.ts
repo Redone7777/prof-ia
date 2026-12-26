@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { CLAUDE_MODELS } from "./claude.ts";
 import { streamLesson, type BrainClient, type SessionBrain } from "./lesson.ts";
 import { createToken, type TokenClient } from "./token.ts";
 import { isLocalRequest } from "./guard.ts";
@@ -107,11 +108,25 @@ export function createApp({ ring, seances, makeClient, claude }: AppDeps) {
   app.get("/api/claude", async (c) => {
     if (!claude) return c.json({ status: "off" });
     const now = Date.now();
-    const plan = () => (claude.plan ? { plan: claude.plan } : {});
+    const plan = () => ({ ...(claude.plan ? { plan: claude.plan } : {}), ...(claude.model ? { model: claude.model } : {}) });
     const until = resting.get("claude") ?? 0;
     if (until > now) return c.json({ status: "paused", retryAt: until, ...plan() });
     if (!(await claude.available(now, c.req.query("check") === "1"))) return c.json({ status: "absent" });
     return c.json({ status: "connected", ...plan() });
+  });
+
+  // Choix du modèle de Claude dans le menu Clés API : sonnet ou haiku.
+  app.post("/api/claude", async (c) => {
+    if (!claude?.setModel) return c.json({ error: "Claude Code n'est pas utilisé" }, 400);
+    const body = (await c.req.json().catch(() => null)) as { model?: unknown } | null;
+    const model = String(body?.model ?? "");
+    if (!(CLAUDE_MODELS as readonly string[]).includes(model)) return c.json({ error: "modèle inconnu : sonnet ou haiku" }, 400);
+    try {
+      claude.setModel(model);
+    } catch (err) {
+      return c.json({ error: message(err) }, 400);
+    }
+    return c.json({ model: claude.model });
   });
 
   app.get("/api/keys", (c) => c.json(ring.list(Date.now())));

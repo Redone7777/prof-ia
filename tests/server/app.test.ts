@@ -152,3 +152,13 @@ test("Claude a échoué : il est en pause jusqu'à une heure donnée, et le menu
   expect(body.status).toBe("paused");
   expect(body.retryAt).toBeGreaterThan(Date.now());
 });
+test("modèle de Claude : affiché dans l'état, changeable entre Sonnet et Haiku seulement", async () => {
+  let model = "sonnet";
+  const c = { ...claudeStatus(true), get model() { return model; }, setModel: (m: string) => { model = m; } } as SessionBrain;
+  const { req } = await setup([A], [], [], c);
+  expect((await (await req("/api/claude")).json()).model).toBe("sonnet");
+  const res = await req("/api/claude", { method: "POST", body: JSON.stringify({ model: "haiku" }) });
+  expect((await res.json()).model).toBe("haiku");
+  expect((await req("/api/claude", { method: "POST", body: JSON.stringify({ model: "opus" }) })).status).toBe(400);
+  expect(model).toBe("haiku");
+});

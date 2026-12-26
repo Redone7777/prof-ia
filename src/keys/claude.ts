@@ -3,7 +3,16 @@ export interface ClaudeInfo {
   status: "connected" | "absent" | "paused" | "off";
   plan?: string;
   retryAt?: number;
+  /** Modèle choisi : sonnet ou haiku. */
+  model?: ClaudeModelChoice;
 }
+
+/** Les deux modèles proposés, effort toujours moyen. Jamais Opus : il épuiserait l'abonnement. */
+export const MODEL_CHOICES = [
+  { id: "sonnet", label: "Sonnet", hint: "Le plus efficace" },
+  { id: "haiku", label: "Haiku", hint: "Le plus rapide" },
+] as const;
+export type ClaudeModelChoice = (typeof MODEL_CHOICES)[number]["id"];
 
 const time = (t: number) => new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 const planName = (p: string) => p.charAt(0).toUpperCase() + p.slice(1);

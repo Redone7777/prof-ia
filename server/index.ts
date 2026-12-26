@@ -1,11 +1,11 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import { GoogleGenAI } from "@google/genai";
 import { createApp } from "./app.ts";
-import { ClaudeBrain, claudeLoggedIn, spawnClaude } from "./claude.ts";
+import { ClaudeBrain, CLAUDE_MODELS, claudeLoggedIn, spawnClaude, type ClaudeModel } from "./claude.ts";
 import { BRAIN_PROMPT } from "../shared/prompt.ts";
 import { KeyRing } from "./keyring.ts";
 import type { BrainClient } from "./lesson.ts";
@@ -23,9 +23,17 @@ const ring = new KeyRing(data("keys.json"), [...(env.GEMINI_API_KEYS ?? "").spli
 await ring.load();
 
 // Claude Code (abonnement Claude de l'utilisateur) prépare les leçons s'il est installé et connecté ; Gemini sert de secours.
-// Désactivé avec PROF_IA_CLAUDE=off. Modèle et effort : PROF_IA_CLAUDE_MODEL (opus), PROF_IA_CLAUDE_EFFORT (high).
+// Désactivé avec PROF_IA_CLAUDE=off. Le modèle (sonnet ou haiku) se choisit dans le menu Clés API, gardé dans data/claude.json.
 // Dossier hors du projet : Claude Code n'y trouve aucun CLAUDE.md.
 let claude: ClaudeBrain | undefined;
+function savedModel(): ClaudeModel {
+  try {
+    const { model } = JSON.parse(readFileSync(data("claude.json"), "utf8")) as { model?: string };
+    return (CLAUDE_MODELS as readonly string[]).includes(model ?? "") ? (model as ClaudeModel) : "sonnet";
+  } catch {
+    return "sonnet";
+  }
+}
 if (env.PROF_IA_CLAUDE !== "off") {
   const cwd = join(tmpdir(), "prof-ia-cerveau");
   mkdirSync(cwd, { recursive: true });
@@ -36,8 +44,11 @@ if (env.PROF_IA_CLAUDE !== "off") {
     cwd,
     systemPromptFile,
     checkAuth: claudeLoggedIn,
-    ...(env.PROF_IA_CLAUDE_MODEL ? { model: env.PROF_IA_CLAUDE_MODEL } : {}),
-    ...(env.PROF_IA_CLAUDE_EFFORT ? { effort: env.PROF_IA_CLAUDE_EFFORT } : {}),
+    model: savedModel(),
+    onModelChange: (model) => {
+      mkdirSync(data(""), { recursive: true });
+      writeFileSync(data("claude.json"), JSON.stringify({ model }));
+    },
   });
   const brain = claude;
   setInterval(() => brain.closeIdle(), 5 * 60_000).unref();

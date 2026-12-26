@@ -44,7 +44,7 @@ async function ask(b: ClaudeBrain, f: ReturnType<typeof fakeClaude>, req: Parame
 }
 
 test("Claude Code tourne sans outils, sans les réglages ni les serveurs MCP de l'utilisateur, avec le prompt du prof", () => {
-  const args = claudeArgs({ systemPromptFile: "/c/prompt.txt", model: "opus", effort: "high", session: { id: "abc", resume: false } });
+  const args = claudeArgs({ systemPromptFile: "/c/prompt.txt", model: "sonnet", effort: "medium", session: { id: "abc", resume: false } });
   const after = (flag: string) => args[args.indexOf(flag) + 1];
   expect(args).toContain("-p");
   expect(after("--input-format")).toBe("stream-json");
@@ -55,10 +55,10 @@ test("Claude Code tourne sans outils, sans les réglages ni les serveurs MCP de 
   expect(args).toContain("--strict-mcp-config");
   expect(args).toContain("--disable-slash-commands");
   expect(after("--system-prompt-file")).toBe("/c/prompt.txt");
-  expect(after("--model")).toBe("opus");
-  expect(after("--effort")).toBe("high");
+  expect(after("--model")).toBe("sonnet");
+  expect(after("--effort")).toBe("medium");
   expect(after("--session-id")).toBe("abc");
-  expect(claudeArgs({ systemPromptFile: "p", model: "opus", effort: "high", session: { id: "abc", resume: true } })).toContain("--resume");
+  expect(claudeArgs({ systemPromptFile: "p", model: "haiku", effort: "medium", session: { id: "abc", resume: true } })).toContain("--resume");
 });
 
 test("chaque séance a toujours la même session Claude, deux séances en ont deux différentes", () => {
@@ -209,4 +209,28 @@ test("connexion : on retient l'abonnement, et une vérification forcée ignore l
   expect(await b.available(1000, true)).toBe(true);
   expect(b.plan).toBe("max");
   expect(checks).toBe(2);
+});
+
+test("modèle : Sonnet par défaut, effort toujours moyen, jamais Opus", async () => {
+  const f = fakeClaude();
+  const b = brain(f);
+  expect(b.model).toBe("sonnet");
+  await ask(b, f, { prompt: "?", seance: "s1" }, [done]);
+  const args = f.procs[0].args;
+  expect(args[args.indexOf("--model") + 1]).toBe("sonnet");
+  expect(args[args.indexOf("--effort") + 1]).toBe("medium");
+  expect(args.join(" ")).not.toMatch(/opus/);
+  expect(() => b.setModel("opus" as never)).toThrow();
+});
+test("changer de modèle : la session de la séance est reprise avec le nouveau modèle, sans perdre le contexte", async () => {
+  const f = fakeClaude();
+  const b = brain(f);
+  await ask(b, f, { prompt: "Q1", seance: "s1" }, [done]);
+  b.setModel("haiku");
+  await ask(b, f, { prompt: "Q2", history: "H", seance: "s1" }, [done]);
+  expect(f.procs[0].killed).toBe(true);
+  const args = f.procs[1].args;
+  expect(args[args.indexOf("--model") + 1]).toBe("haiku");
+  expect(args).toContain("--resume");
+  expect(f.procs[1].written[0].message.content[0].text).toBe("Q2");
 });

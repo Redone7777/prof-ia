@@ -31,6 +31,7 @@ async function until(cond, ms = 15000) {
 /** Ouvre l'appli ; `brain(prompt, n)` renvoie les temps de la leçon, ou null si le cerveau est en panne. */
 async function scene(brain, { deadSessions = 0 } = {}) {
   const bodies = [];
+  const claudeModel = [];
   const page = await browser.newPage({ viewport: { width: 1500, height: 900 } });
   page.on("pageerror", (e) => check(false, `erreur de page : ${e.message}`));
   const prompts = [], heard = [], setups = [];
@@ -47,7 +48,11 @@ async function scene(brain, { deadSessions = 0 } = {}) {
       return beats ? route.fulfill({ contentType: "text/plain", headers: { "X-Prof-Brain": "claude" }, body: JSON.stringify(beats) }) : route.fulfill({ status: 503, json: { error: "429 RESOURCE_EXHAUSTED" } });
     }
     if (path.endsWith("/failed")) return route.fulfill({ json: { ok: true, next: true } });
-    if (path === "/api/claude") return route.fulfill({ json: { status: "connected", plan: "pro" } });
+    if (path === "/api/claude" && route.request().method() === "POST") {
+      claudeModel.push(route.request().postDataJSON().model);
+      return route.fulfill({ json: { model: claudeModel.at(-1) } });
+    }
+    if (path === "/api/claude") return route.fulfill({ json: { status: "connected", plan: "pro", model: "sonnet" } });
     return route.fulfill({ json: route.request().method() === "GET" ? [] : { ok: true } });
   });
   const live = { mute: () => false, seconds: 0.3 };
@@ -92,7 +97,7 @@ async function scene(brain, { deadSessions = 0 } = {}) {
   const listening = (ms) => until(async () => (await page.getByTestId("status").getAttribute("data-status")) === "listening", ms);
   const raw = (m) => socket.send(JSON.stringify(m));
   const close = (code, reason) => socket.close({ code, reason });
-  return { bodies, listening, page, prompts, heard, setups, send, say, live, ask, spoken, items, raw, close };
+  return { claudeModel, bodies, listening, page, prompts, heard, setups, send, say, live, ask, spoken, items, raw, close };
 }
 
 async function written() {
@@ -261,6 +266,11 @@ async function claudeMenu() {
   await s.page.getByRole("button", { name: /Clés API/ }).click();
   const row = s.page.getByTestId("claude-status");
   check(await until(async () => /Claude Code.*Abonnement Pro.*Connecté/.test((await row.textContent().catch(() => "")) ?? "")), "menu Clés API : on voit que Claude Code est connecté, avec l'abonnement");
+  const radio = (name) => s.page.getByRole("radio", { name: new RegExp(name) });
+  check(await radio("Sonnet").getAttribute("aria-checked") === "true", "menu Clés API : Sonnet est le modèle choisi par défaut");
+  check(await radio("Opus").count() === 0, "menu Clés API : Opus n'est jamais proposé");
+  await radio("Haiku").click();
+  check(await until(async () => s.claudeModel.at(-1) === "haiku" && await radio("Haiku").getAttribute("aria-checked") === "true"), "menu Clés API : on passe à Haiku d'un clic");
   if (process.argv[2]) await s.page.locator(".keys-panel").screenshot({ path: join(process.argv[2], "cles-claude.png") });
 }
 

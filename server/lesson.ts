@@ -46,6 +46,9 @@ export interface SessionBrain {
   available(now: number, force?: boolean): Promise<boolean>;
   /** Abonnement Claude (pro, max…), s'il est connu. */
   plan?: string;
+  /** Modèle choisi (sonnet ou haiku), et comment le changer. */
+  model?: string;
+  setModel?(model: string): void;
   open(req: LessonRequest, signal: AbortSignal): AsyncGenerator<{ text: string; thought: boolean }, void>;
   desync(seance: string | undefined): void;
 }
