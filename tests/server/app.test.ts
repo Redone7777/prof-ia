@@ -122,3 +122,33 @@ test("leçon : Gemini saturé partout → message simple, pas l'erreur brute de 
   expect(error).toMatch(/saturé/);
   expect(error).not.toMatch(/[{}]/);
 });
+
+/** Faux Claude Code pour l'état affiché dans le menu Clés API. */
+function claudeStatus(connected: boolean, fail = false): SessionBrain & { checks: boolean[] } {
+  const checks: boolean[] = [];
+  return {
+    checks,
+    plan: "pro",
+    available: async (_now, force = false) => { checks.push(force); return connected; },
+    desync: () => {},
+    async *open() { if (fail) throw new Error("Claude Code s'est arrêté"); yield { text: "[{}]", thought: false }; },
+  };
+}
+test("état de Claude Code pour le menu : connecté (avec l'abonnement), absent, ou désactivé", async () => {
+  expect(await (await (await setup([A], [], [], claudeStatus(true))).req("/api/claude")).json()).toEqual({ status: "connected", plan: "pro" });
+  expect(await (await (await setup([A], [], [], claudeStatus(false))).req("/api/claude")).json()).toEqual({ status: "absent" });
+  expect(await (await (await setup([A])).req("/api/claude")).json()).toEqual({ status: "off" });
+});
+test("menu ouvert : on revérifie tout de suite si Claude vient d'être connecté", async () => {
+  const c = claudeStatus(false);
+  const { req } = await setup([A], [], [], c);
+  await req("/api/claude?check=1");
+  expect(c.checks).toEqual([true]);
+});
+test("Claude a échoué : il est en pause jusqu'à une heure donnée, et le menu le dit", async () => {
+  const { req } = await setup([A], [], ["gemini"], claudeStatus(true, true));
+  await (await req("/api/lesson", { method: "POST", body: JSON.stringify({ prompt: "?" }) })).text();
+  const body = await (await req("/api/claude")).json();
+  expect(body.status).toBe("paused");
+  expect(body.retryAt).toBeGreaterThan(Date.now());
+});

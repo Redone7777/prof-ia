@@ -103,6 +103,17 @@ export function createApp({ ring, seances, makeClient, claude }: AppDeps) {
     return new Response(stream, { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Prof-Brain": served } });
   });
 
+  // État de Claude Code pour le menu Clés API. ?check=1 (menu ouvert) : revérifie tout de suite, sans attendre le cache.
+  app.get("/api/claude", async (c) => {
+    if (!claude) return c.json({ status: "off" });
+    const now = Date.now();
+    const plan = () => (claude.plan ? { plan: claude.plan } : {});
+    const until = resting.get("claude") ?? 0;
+    if (until > now) return c.json({ status: "paused", retryAt: until, ...plan() });
+    if (!(await claude.available(now, c.req.query("check") === "1"))) return c.json({ status: "absent" });
+    return c.json({ status: "connected", ...plan() });
+  });
+
   app.get("/api/keys", (c) => c.json(ring.list(Date.now())));
 
   app.post("/api/keys", async (c) => {

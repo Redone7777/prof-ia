@@ -43,7 +43,9 @@ const message = (err: unknown) => (err instanceof Error ? err.message : String(e
 
 /** Cerveau qui garde une session par séance (Claude Code) : voir server/claude.ts. */
 export interface SessionBrain {
-  available(now: number): Promise<boolean>;
+  available(now: number, force?: boolean): Promise<boolean>;
+  /** Abonnement Claude (pro, max…), s'il est connu. */
+  plan?: string;
   open(req: LessonRequest, signal: AbortSignal): AsyncGenerator<{ text: string; thought: boolean }, void>;
   desync(seance: string | undefined): void;
 }

@@ -33,6 +33,7 @@ const RECHECK_MS = 5 * MINUTE;
 export const IDLE_MS = 30 * MINUTE;
 
 interface SessionSpec { id: string; resume: boolean }
+export interface ClaudeAuth { loggedIn: boolean; plan?: string }
 
 /**
  * Arguments de Claude Code. Sécurité : aucun outil (la question de l'élève ne doit jamais pouvoir lire un fichier
@@ -116,7 +117,8 @@ export interface ClaudeBrainOptions {
   /** Dossier de travail, hors du projet : sinon Claude Code y chercherait un CLAUDE.md. */
   cwd: string;
   systemPromptFile: string;
-  checkAuth: () => Promise<boolean>;
+  /** Connecté ? Avec l'abonnement si on le connaît (pro, max…). */
+  checkAuth: () => Promise<boolean | ClaudeAuth>;
   model?: string;
   effort?: string;
   /** Attente maximale de la fin d'un tour coupé avant de relancer la session. */
@@ -128,15 +130,20 @@ export class ClaudeBrain {
   /** Sessions déjà ouvertes une fois par ce serveur : après un arrêt, on les reprend. */
   private known = new Set<string>();
   private auth: { ok: boolean; at: number } | null = null;
+  /** Abonnement Claude de l'utilisateur, affiché dans le menu Clés API. */
+  plan?: string;
 
   private opts: ClaudeBrainOptions;
   constructor(opts: ClaudeBrainOptions) {
     this.opts = opts;
   }
 
-  async available(now = Date.now()): Promise<boolean> {
-    if (this.auth && (this.auth.ok || now - this.auth.at < RECHECK_MS)) return this.auth.ok;
-    const ok = await this.opts.checkAuth().catch(() => false);
+  /** `force` : revérifie tout de suite (l'utilisateur vient peut-être de se connecter). */
+  async available(now = Date.now(), force = false): Promise<boolean> {
+    if (!force && this.auth && (this.auth.ok || now - this.auth.at < RECHECK_MS)) return this.auth.ok;
+    const auth = await this.opts.checkAuth().catch(() => false);
+    const ok = typeof auth === "boolean" ? auth : auth.loggedIn;
+    if (typeof auth !== "boolean") this.plan = auth.plan;
     this.auth = { ok, at: now };
     return ok;
   }
@@ -306,21 +313,23 @@ export const spawnClaude: Spawn = (args, cwd) => {
   };
 };
 
-/** Claude Code est-il installé et connecté à un compte ? */
-export function claudeLoggedIn(): Promise<boolean> {
+/** Claude Code est-il installé et connecté à un compte ? Et avec quel abonnement ? */
+export function claudeLoggedIn(): Promise<ClaudeAuth> {
   return new Promise((resolve) => {
     const child = spawnChild("claude", ["auth", "status", "--json"], { stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
     let out = "";
-    const timer = setTimeout(() => { child.kill(); resolve(false); }, 15_000);
+    const timer = setTimeout(() => { child.kill(); resolve({ loggedIn: false }); }, 15_000);
     child.stdout.setEncoding("utf8");
     child.stdout.on("data", (d: string) => { out += d; });
-    child.on("error", () => { clearTimeout(timer); resolve(false); });
+    child.on("error", () => { clearTimeout(timer); resolve({ loggedIn: false }); });
     child.on("exit", () => {
       clearTimeout(timer);
       try {
-        resolve(JSON.parse(out).loggedIn === true);
+        // Seuls l'état et l'abonnement sortent d'ici : jamais l'adresse e-mail du compte.
+        const s = JSON.parse(out) as { loggedIn?: unknown; subscriptionType?: unknown };
+        resolve({ loggedIn: s.loggedIn === true, ...(typeof s.subscriptionType === "string" ? { plan: s.subscriptionType } : {}) });
       } catch {
-        resolve(false);
+        resolve({ loggedIn: false });
       }
     });
   });

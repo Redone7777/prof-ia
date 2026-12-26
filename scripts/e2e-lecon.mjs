@@ -47,6 +47,7 @@ async function scene(brain, { deadSessions = 0 } = {}) {
       return beats ? route.fulfill({ contentType: "text/plain", headers: { "X-Prof-Brain": "claude" }, body: JSON.stringify(beats) }) : route.fulfill({ status: 503, json: { error: "429 RESOURCE_EXHAUSTED" } });
     }
     if (path.endsWith("/failed")) return route.fulfill({ json: { ok: true, next: true } });
+    if (path === "/api/claude") return route.fulfill({ json: { status: "connected", plan: "pro" } });
     return route.fulfill({ json: route.request().method() === "GET" ? [] : { ok: true } });
   });
   const live = { mute: () => false, seconds: 0.3 };
@@ -255,6 +256,14 @@ async function library() {
   check(await until(async () => (await s.page.locator(".library-unit").count()) === 104), `bibliothèque : personnages et éléments d'interface proposés à l'élève (${await s.page.locator(".library-unit").count()})`);
 }
 
+async function claudeMenu() {
+  const s = await scene(() => [beat("Un.")]);
+  await s.page.getByRole("button", { name: /Clés API/ }).click();
+  const row = s.page.getByTestId("claude-status");
+  check(await until(async () => /Claude Code.*Abonnement Pro.*Connecté/.test((await row.textContent().catch(() => "")) ?? "")), "menu Clés API : on voit que Claude Code est connecté, avec l'abonnement");
+  if (process.argv[2]) await s.page.locator(".keys-panel").screenshot({ path: join(process.argv[2], "cles-claude.png") });
+}
+
 async function studentDrawing() {
   const s = await scene(() => [beat("Voyons ta réponse.", { tool: "write_step", args: { id: "s1", number: 1, text: "On vérifie" } })]);
   const tool = (name) => s.page.locator(`label:has([data-testid='toolbar-${name}'])`).click();
@@ -332,7 +341,7 @@ try {
   await vite.listen();
   browser = await chromium.launch({ channel: "msedge", args: ["--autoplay-policy=no-user-gesture-required", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
   await written(); // seul d'abord : Vite prépare ses dépendances au premier chargement
-  await Promise.all([oral(), thinking(), stop(), fluid(), noiseKeepsDrawings(), studentDrawing(), library(),
+  await Promise.all([oral(), thinking(), stop(), fluid(), noiseKeepsDrawings(), studentDrawing(), library(), claudeMenu(),
     sessionEnds("préavis de fin de session", (s) => s.raw({ goAway: { timeLeft: "10s" } })),
     sessionEnds("session coupée net", (s) => s.close(1011, "Internal error encountered.")), stopButton(), stopWhileThinking(), stopByVoice(), cutByWriting(), noise(), keySwitch(), keySwitchMic(), broken()]);
 } finally {

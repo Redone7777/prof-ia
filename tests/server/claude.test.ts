@@ -201,3 +201,12 @@ test("Claude ne confirme jamais la fin d'un tour coupé : la session est relanc�
   f.procs[1].emit(done);
   await next;
 });
+
+test("connexion : on retient l'abonnement, et une vérification forcée ignore le cache", async () => {
+  let checks = 0;
+  const b = new ClaudeBrain({ spawn: fakeClaude().spawn, cwd: "/tmp", systemPromptFile: "p", checkAuth: async () => { checks++; return { loggedIn: checks > 1, plan: "max" }; } });
+  expect(await b.available(0)).toBe(false);
+  expect(await b.available(1000, true)).toBe(true);
+  expect(b.plan).toBe("max");
+  expect(checks).toBe(2);
+});

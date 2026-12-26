@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { KeyInfo } from "../../shared/keys.ts";
-import { addKey, KEYS_CHANGED, listKeys, removeKey } from "../keys/api.ts";
+import { addKey, getClaude, KEYS_CHANGED, listKeys, removeKey } from "../keys/api.ts";
+import { describeClaude, type ClaudeInfo } from "../keys/claude.ts";
 
 const time = (t: number) => new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 
@@ -20,6 +21,33 @@ function KeyIcon({ size = 16 }: { size?: number }) {
   );
 }
 
+function SparkIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8" />
+    </svg>
+  );
+}
+
+/** Claude Code : cerveau principal s'il est connecté, Gemini en secours. */
+function ClaudeRow({ info }: { info: ClaudeInfo }) {
+  const d = describeClaude(info);
+  return (
+    <div className="keys-row keys-claude" data-testid="claude-status" data-status={info.status}>
+      <span className={`keys-icon keys-icon-${d.tone}`}><SparkIcon /></span>
+      <span className="keys-main">
+        <span className="keys-name">Claude Code</span>
+        <span className="keys-source">{d.detail}</span>
+      </span>
+      <span className={`keys-badge keys-badge-${d.tone}`}>
+        <span className="keys-dot" />
+        {d.label}
+      </span>
+      <span className="keys-remove-placeholder" aria-hidden="true" />
+    </div>
+  );
+}
+
 export function TrashIcon() {
   return (
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -32,6 +60,7 @@ export function TrashIcon() {
 export function KeysMenu() {
   const [open, setOpen] = useState(false);
   const [keys, setKeys] = useState<KeyInfo[]>([]);
+  const [claude, setClaude] = useState<ClaudeInfo | null>(null);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -54,6 +83,8 @@ export function KeysMenu() {
   useEffect(() => {
     if (!open) return;
     void refresh();
+    // Menu ouvert : l'utilisateur vient peut-être de connecter Claude Code, le serveur revérifie.
+    getClaude(true).then(setClaude, () => setClaude(null));
     const close = (e: MouseEvent) => {
       if (!root.current?.contains(e.target as Node)) setOpen(false);
     };
@@ -99,6 +130,14 @@ export function KeysMenu() {
           <header className="keys-head">
             <h2 title="Si une clé est épuisée ou refusée, l'appli passe toute seule à la suivante. Les clés restent sur ton ordinateur (data/keys.json).">Clés API</h2>
           </header>
+
+          {claude && (
+            <>
+              <div className="keys-section">Cerveau principal</div>
+              <div className="keys-list"><ClaudeRow info={claude} /></div>
+              <div className="keys-section">Clés Gemini · voix du prof{claude.status === "connected" ? " et secours" : ""}</div>
+            </>
+          )}
 
           {keys.length === 0 ? (
             <div className="keys-empty">
