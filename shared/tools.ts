@@ -54,7 +54,7 @@ export const TOOL_DECLARATIONS: FunctionDeclaration[] = [
         properties: {
           id: str("Identifiant court du nœud, unique dans le schéma, par ex. p1, t1, q0."),
           label: str("Texte du nœud, quelques mots, symboles Unicode autorisés (●, □, ◇, →, x²…), pas de TeX."),
-          shape: { type: Type.STRING, enum: [...DIAGRAM_SHAPES], description: "box = rectangle (par défaut), round = rectangle arrondi, circle = cercle, double_circle = double cercle (état final), diamond = losange (décision)." },
+          shape: { type: Type.STRING, enum: [...DIAGRAM_SHAPES], description: "box = rectangle (par défaut), round = rectangle arrondi, circle = cercle, double_circle = double cercle (état final), diamond = losange (décision), person / woman / man = personnage dessiné avec son nom dessous (acteur, utilisateur, thread)." },
           color: FILL,
           group: str("Nom de la zone qui contient ce nœud (« LAN 1 », « Navigateur »…) : un fond coloré regroupe les nœuds de même zone. Facultatif."),
         },

@@ -136,3 +136,15 @@ test("serpentin : seulement pour une suite simple, pas pour un schéma qui se ra
   // Placement de dagre : deux frères restent au même niveau, en ligne ou en colonne.
   expect(Math.min(Math.abs(at("b").x - at("c").x), Math.abs(at("b").y - at("c").y))).toBeLessThan(1);
 });
+test("nœud personnage : un bonhomme avec son nom écrit dessous, relié par les flèches", () => {
+  const els = draw({ nodes: [node("c", "Client", { shape: "person" }), node("s", "Serveur")], edges: [{ from: "c", to: "s", label: "demande" }] });
+  const name = els.find((e) => e.type === "text" && e.text === "Client");
+  const head = els.find((e) => e.type === "ellipse" && !e.label);
+  expect(name && head).toBeTruthy();
+  expect(name.y).toBeGreaterThan(head.y + head.height); // le nom sous la tête, pas dedans
+  expect(els.filter((e) => e.type === "line").length).toBeGreaterThanOrEqual(5);
+  const [arrow] = arrows(els);
+  const figureRight = Math.max(...els.filter((e) => e.groupIds?.includes("g-c")).map((e) => e.x + (e.width ?? 0)));
+  expect(arrow.x).toBeGreaterThanOrEqual(figureRight - 1); // la flèche part du bord du personnage
+  expect(arrow.x).toBeLessThan(figureRight + 20);
+});

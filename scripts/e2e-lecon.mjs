@@ -61,6 +61,7 @@ async function scene(brain, { deadSessions = 0 } = {}) {
         setups.push(m.setup);
         // Clé sans crédits : refusée avant même l'ouverture (vu en vrai).
         if (setups.length < deadSessions) return ws.close({ code: 1011, reason: "Your prepayment credits are depleted." });
+        live.openedAt = Date.now();
         return ws.send(JSON.stringify({ setupComplete: {} }));
       }
       const t = m.realtimeInput?.text;
@@ -235,9 +236,8 @@ async function noiseKeepsDrawings() {
 async function sessionEnds(name, end) {
   const s = await scene(() => ["a", "b", "c", "d", "e"].map((id) => beat(`Phrase ${id}.`, text(id, id.toUpperCase()))));
   s.live.seconds = 4;
-  const t0 = Date.now();
   await s.ask("Compte");
-  await until(() => Date.now() - t0 > 11000, 12000); // la session vit depuis plus de 10 s
+  await until(() => s.live.openedAt && Date.now() - s.live.openedAt > 10500, 20000); // la session vit depuis plus de 10 s
   check(s.spoken().length < 5, `${name} : la coupure tombe en pleine leçon`);
   end(s);
   check(await until(() => s.setups.length === 2, 10000), `${name} : une nouvelle session s'ouvre toute seule`);
@@ -245,6 +245,12 @@ async function sessionEnds(name, end) {
   check(await until(async () => (await s.items()).join() === "a,b,c,d,e"), `${name} : tous les dessins sont faits (${(await s.items()).join()})`);
   check(!(await s.page.getByRole("alert").isVisible()), `${name} : aucune erreur affichée`);
   check(await s.listening(10000), `${name} : à la fin, le prof écoute`);
+}
+
+async function library() {
+  const s = await scene(() => [beat("Un.")]);
+  await s.page.getByTitle("Bibliothèque").first().click();
+  check(await until(async () => (await s.page.locator(".library-unit").count()) === 104), `bibliothèque : personnages et éléments d'interface proposés à l'élève (${await s.page.locator(".library-unit").count()})`);
 }
 
 async function studentDrawing() {
@@ -321,7 +327,7 @@ try {
   await vite.listen();
   browser = await chromium.launch({ channel: "msedge", args: ["--autoplay-policy=no-user-gesture-required", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
   await written(); // seul d'abord : Vite prépare ses dépendances au premier chargement
-  await Promise.all([oral(), thinking(), stop(), fluid(), noiseKeepsDrawings(), studentDrawing(),
+  await Promise.all([oral(), thinking(), stop(), fluid(), noiseKeepsDrawings(), studentDrawing(), library(),
     sessionEnds("préavis de fin de session", (s) => s.raw({ goAway: { timeLeft: "10s" } })),
     sessionEnds("session coupée net", (s) => s.close(1011, "Internal error encountered.")), stopButton(), stopWhileThinking(), stopByVoice(), cutByWriting(), noise(), keySwitch(), keySwitchMic(), broken()]);
 } finally {

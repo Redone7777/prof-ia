@@ -101,3 +101,7 @@ test("draw_sequence : acteurs et messages vérifiés", () => {
   expect(err({ messages: Array(17).fill({ from: "c", to: "s", label: "x" }) })).toMatch(/16 messages/);
   expect(err({ messages: [{ from: "c", to: "z", label: "x" }] })).toMatch(/« z »/);
 });
+test("draw_diagram : nœuds personnages (bonhomme, femme, homme) acceptés", () => {
+  const r = parseToolCall("draw_diagram", { id: "g", nodes: [{ id: "a", label: "Alice", shape: "woman" }, { id: "b", label: "Bob", shape: "man" }, { id: "t", label: "Thread", shape: "person" }], edges: [] });
+  expect(r.ok && r.command.type === "draw_diagram" && r.command.nodes.map((n) => n.shape)).toEqual(["woman", "man", "person"]);
+});

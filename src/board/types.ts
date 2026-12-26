@@ -16,7 +16,8 @@ export type PenColor = (typeof PEN_COLORS)[number];
 export const MARK_KINDS = ["circle", "underline", "arrow", "marker"] as const;
 export type MarkKind = (typeof MARK_KINDS)[number];
 
-export const DIAGRAM_SHAPES = ["box", "round", "circle", "double_circle", "diamond"] as const;
+/** person, woman, man : un personnage dessiné, son nom écrit dessous (client, Alice, un thread…). */
+export const DIAGRAM_SHAPES = ["box", "round", "circle", "double_circle", "diamond", "person", "woman", "man"] as const;
 export type DiagramShape = (typeof DIAGRAM_SHAPES)[number];
 export interface DiagramNode {
   id: string;

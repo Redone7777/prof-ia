@@ -1,4 +1,5 @@
 import { graphlib, layout } from "@dagrejs/dagre";
+import { figure, figureWidth, type Figure } from "./library.ts";
 import { FONT, INK, MARKER, PEN } from "./palette.ts";
 import { boardGlyphs, stepText } from "./strayTex.ts";
 import { wrapNicely } from "./text.ts";
@@ -28,13 +29,16 @@ const ZONE_PAD = 16;
 const ZONE_HEAD = 28;
 const ZONES = ["#dbe4ff", "#d3f9d8", "#e5dbff", "#fff3bf"];
 /** Sans couleur demandée : décision en jaune, état final en vert, le reste en bleu. */
-const SHAPE_COLOR: Record<DiagramShape, PenColor> = { box: "blue", round: "blue", circle: "blue", double_circle: "green", diamond: "yellow" };
+const SHAPE_COLOR: Record<DiagramShape, PenColor> = { box: "blue", round: "blue", circle: "blue", double_circle: "green", diamond: "yellow", person: "black", woman: "black", man: "black" };
 
 /** Remplissage pastel et contour de la même couleur (noir : fond blanc). */
 export const tint = (color: PenColor) => ({ strokeColor: PEN[color], backgroundColor: color === "black" ? "#ffffff" : MARKER[color], fillStyle: "solid", strokeWidth: 2 });
 export const boardLabel = (text: string) => boardGlyphs(stepText(text));
 const isRound = (s: DiagramShape) => s === "circle" || s === "double_circle";
 const isBox = (s: DiagramShape) => s === "box" || s === "round";
+const isPerson = (s: DiagramShape): s is Figure => s === "person" || s === "woman" || s === "man";
+/** Hauteur d'un personnage, en tailles de texte. */
+const FIGURE = 4.2;
 
 /** Rectangle donné par son centre. */
 interface Area {
@@ -48,6 +52,10 @@ interface Shape extends Area {
   text: string;
   /** Étiquettes de ses boucles, réunies (null : pas de boucle). */
   loop: string | null;
+  /** Largeur du texte (personnage : son nom est écrit dessous, centré). */
+  tw: number;
+  /** Personnage : largeur de son corps ; les flèches partent du corps, pas du nom plus large. */
+  body?: number;
 }
 interface Candidate {
   elements: Skeleton[];
@@ -79,7 +87,7 @@ export function drawDiagram(d: Diagram, ctx: DrawContext): Skeleton[] {
 }
 
 function shapesOf(d: Diagram, size: number, ctx: DrawContext): Shape[] {
-  const wrapAt = (shape: DiagramShape) => size * (isBox(shape) ? 11 : shape === "diamond" ? 7 : 5.5);
+  const wrapAt = (shape: DiagramShape) => size * (isBox(shape) ? 11 : shape === "diamond" ? 7 : isPerson(shape) ? 8 : 5.5);
   const shapes = d.nodes.map((node): Shape => {
     const lines = wrapNicely(boardLabel(node.label), wrapAt(node.shape), (s) => ctx.measure(s, size));
     const tw = Math.max(...lines.map((l) => ctx.measure(l, size)));
@@ -87,10 +95,12 @@ function shapesOf(d: Diagram, size: number, ctx: DrawContext): Shape[] {
     const loops = d.edges.filter((e) => e.from === node.id && e.to === node.id);
     const loop = loops.length ? loops.map((e) => (e.label ? boardLabel(e.label) : "")).filter(Boolean).join(", ") : null;
     // Marges d'Excalidraw : le texte tient dans le rectangle inscrit de l'ellipse ou du losange.
-    const [w, h] = node.shape === "diamond" ? [Math.max(110, 2 * (tw + 14)), Math.max(84, 2 * (th + 14))]
+    const [w, h] = isPerson(node.shape) ? [Math.max(figureWidth(node.shape, FIGURE * size), tw) + 8, FIGURE * size + 6 + th]
+      : node.shape === "diamond" ? [Math.max(110, 2 * (tw + 14)), Math.max(84, 2 * (th + 14))]
       : isRound(node.shape) ? [Math.SQRT2 * (tw + 14), Math.SQRT2 * (th + 14)]
       : [tw + 44, th + 30];
-    return { node, text: lines.join("\n"), w: Math.ceil(w), h: Math.ceil(h), loop, x: 0, y: 0 };
+    const body = isPerson(node.shape) ? figureWidth(node.shape, FIGURE * size) + 8 : undefined;
+    return { node, text: lines.join("\n"), tw, w: Math.ceil(w), h: Math.ceil(h), loop, x: 0, y: 0, ...(body ? { body } : {}) };
   });
   // Tailles régulières : mêmes boîtes, mêmes cercles.
   const boxes = shapes.filter((s) => isBox(s.node.shape));
@@ -110,10 +120,10 @@ function edgePoint(s: Shape, [tx, ty]: Pt): Pt {
   const dy = ty - s.y;
   const len = Math.hypot(dx, dy);
   if (len === 0) return [s.x, s.y];
-  const a = s.w / 2 + ringOf(s);
+  const a = (s.body ?? s.w) / 2 + ringOf(s);
   const b = s.h / 2 + ringOf(s);
   const k = s.node.shape === "diamond" ? 1 / (Math.abs(dx) / a + Math.abs(dy) / b)
-    : isBox(s.node.shape) ? Math.min(dx ? a / Math.abs(dx) : Infinity, dy ? b / Math.abs(dy) : Infinity)
+    : isBox(s.node.shape) || isPerson(s.node.shape) ? Math.min(dx ? a / Math.abs(dx) : Infinity, dy ? b / Math.abs(dy) : Infinity)
     : 1 / Math.hypot(dx / a, dy / b);
   const t = k + GAP / len;
   return [s.x + dx * t, s.y + dy * t];
@@ -267,6 +277,7 @@ function route(from: Shape, to: Shape, via: Pt[], spot: Area | null, alone: bool
 
 function shapeElements(s: Shape, d: Diagram, size: number): Skeleton[] {
   const { shape, id } = s.node;
+  if (isPerson(shape)) return personElements(s, shape, d, size);
   const base = { x: s.x - s.w / 2, y: s.y - s.h / 2, width: s.w, height: s.h, ...tint(s.node.color ?? d.color ?? SHAPE_COLOR[shape]) };
   const main: Skeleton = {
     ...base,
@@ -279,6 +290,17 @@ function shapeElements(s: Shape, d: Diagram, size: number): Skeleton[] {
   const groupIds = [`g-${id}`];
   const ring: Skeleton = { ...base, type: "ellipse", x: base.x - RING, y: base.y - RING, width: s.w + 2 * RING, height: s.h + 2 * RING, backgroundColor: "transparent", groupIds };
   return [{ ...main, groupIds }, ring];
+}
+
+/** Personnage de la bibliothèque, son nom centré dessous ; les deux bougent ensemble. */
+function personElements(s: Shape, kind: Figure, d: Diagram, size: number): Skeleton[] {
+  const groupIds = [`g-${s.node.id}`];
+  const height = FIGURE * size;
+  const top = s.y - s.h / 2;
+  const ink = PEN[s.node.color ?? d.color ?? SHAPE_COLOR[kind]];
+  const body = figure(kind, { x: s.x - figureWidth(kind, height) / 2, y: top, height }, ink);
+  const name: Skeleton = { type: "text", text: s.text, fontSize: size, fontFamily: FONT.Excalifont, strokeColor: INK, textAlign: "center", x: s.x - s.tw / 2, y: top + height + 6 };
+  return [...body, name].map((e) => ({ ...e, groupIds }));
 }
 
 /** Boucle : un arc au-dessus du nœud, ou tourné vers la droite dans un schéma vertical. */

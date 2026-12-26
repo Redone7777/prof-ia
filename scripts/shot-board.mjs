@@ -72,6 +72,10 @@ const BOARDS = {
     ["write_code",{"id":"code","language":"java","code":"if (lock.tryLock()) {\n  try {\n    travail();\n  } finally {\n    lock.unlock();\n  }\n} else {\n  autreChose();\n}"}],
     ["write_text",{"id":"note","text":"Jamais de unlock() sans tryLock() réussi","style":"note"}],
   ],
+  personnages: [
+    ["draw_diagram",{"id":"verrou","direction":"LR","nodes":[{"id":"t1","label":"Thread 1","shape":"man","color":"blue"},{"id":"v","label":"Verrou","color":"orange"},{"id":"t2","label":"Thread 2","shape":"woman","color":"purple"}],"edges":[{"from":"t1","to":"v","label":"lock()"},{"from":"t2","to":"v","label":"attend","dashed":true}]}],
+    ["draw_diagram",{"id":"web","direction":"TD","nodes":[{"id":"u","label":"Utilisateur","shape":"person"},{"id":"n","label":"Navigateur","color":"blue"},{"id":"s","label":"Serveur","color":"purple"}],"edges":[{"from":"u","to":"n","label":"clique"},{"from":"n","to":"s","label":"GET /"}]}],
+  ],
   maths: [
     ["write_step",{"id":"m1","number":1,"text":"Dé 2 = 3 : $(1,3),(2,3),(3,3),(4,3),(5,3),(6,3)$"}],
     ["write_step",{"id":"m2","number":2,"text":"$|B| = 6 + 6 - 1 = 11$ issues"}],

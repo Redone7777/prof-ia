@@ -3,6 +3,7 @@ import "@excalidraw/excalidraw/index.css";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BoardEngine } from "../board/BoardEngine.ts";
+import { libraryItems } from "../board/library.ts";
 import { FONT } from "../board/render.ts";
 
 let measureCtx: CanvasRenderingContext2D | null = null;
@@ -22,6 +23,9 @@ const versionOf = (elements: readonly { version: number }[]) => elements.reduce(
 /** Excalidraw signale chaque mouvement de souris : on ne prévient l'appli qu'une fois le geste fini. */
 const CHANGE_SETTLE_MS = 400;
 
+/** Bibliothèques d'Excalidraw (interface, formulaires, personnages), dans le bouton « Bibliothèque ». */
+const LIBRARY = libraryItems();
+
 export function Board({ onEngine, onSceneChange }: { onEngine: (engine: BoardEngine) => void; onSceneChange?: (version: number) => void }) {
   const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
   const change = useRef({ version: 0, timer: 0 });
@@ -37,6 +41,8 @@ export function Board({ onEngine, onSceneChange }: { onEngine: (engine: BoardEng
   useEffect(() => {
     if (!api) return;
     let cancelled = false;
+    // Remplace (et n'ajoute pas) : en développement, React monte deux fois et la bibliothèque était en double.
+    void api.updateLibrary({ libraryItems: LIBRARY as never, merge: false });
     // Les textes sont mesurés à leur création : la police manuscrite doit être chargée avant.
     void loadBoardFonts().then(() => {
       if (cancelled) return;
