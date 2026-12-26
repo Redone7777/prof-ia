@@ -39,10 +39,12 @@ async function scene(brain, { deadSessions = 0 } = {}) {
     const path = new URL(route.request().url()).pathname;
     if (path === "/api/token") return route.fulfill({ json: { token: "auth_tokens/faux", model: "gemini-4-live", keyId: "faux" } });
     if (path === "/api/lesson") {
-      prompts.push(route.request().postDataJSON().prompt);
-      bodies.push(route.request().postDataJSON());
+      const body = route.request().postDataJSON();
+      // Ce que lirait un cerveau sans mémoire : la conversation, puis la question.
+      prompts.push(body.history ? `${body.history}\n\n${body.prompt}` : body.prompt);
+      bodies.push(body);
       const beats = await brain(prompts.at(-1), prompts.length);
-      return beats ? route.fulfill({ contentType: "text/plain", body: JSON.stringify(beats) }) : route.fulfill({ status: 503, json: { error: "429 RESOURCE_EXHAUSTED" } });
+      return beats ? route.fulfill({ contentType: "text/plain", headers: { "X-Prof-Brain": "claude" }, body: JSON.stringify(beats) }) : route.fulfill({ status: 503, json: { error: "429 RESOURCE_EXHAUSTED" } });
     }
     if (path.endsWith("/failed")) return route.fulfill({ json: { ok: true, next: true } });
     return route.fulfill({ json: route.request().method() === "GET" ? [] : { ok: true } });
@@ -286,6 +288,9 @@ async function studentDrawing() {
   await s.ask("Et maintenant ?");
   await until(() => s.bodies.length === 2);
   check(s.bodies[1] && !s.bodies[1].board && /x = 3 \?/.test(s.bodies[1].prompt), "dessins inchangés : l'image n'est pas renvoyée, le résumé si");
+  check(typeof s.bodies[0]?.seance === "string" && s.bodies[0].seance === s.bodies[1]?.seance, "séance : chaque question dit au serveur quelle séance est en cours (une session Claude par séance)");
+  check(/C'est juste \?/.test(s.bodies[1]?.history ?? "") && !/C'est juste \?/.test(s.bodies[1]?.prompt ?? ""), "conversation : envoyée à part, pour qu'une session Claude ne la reçoive pas deux fois");
+  check(await until(() => s.page.getByTestId("brain").textContent().then((t) => t === "Cerveau : Claude", () => false)), "en-tête : on voit quel cerveau a préparé la réponse");
 }
 
 async function noise() {

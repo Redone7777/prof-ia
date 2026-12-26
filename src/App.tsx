@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { BoardEngine } from "./board/BoardEngine.ts";
 import { DemoPage } from "./dev/DemoPage.tsx";
 import { useTutor } from "./tutor/useTutor.ts";
@@ -29,11 +29,13 @@ function TutorPage() {
   const tutor = useTutor(engine, { syncOffsetMs: SYNC_OFFSET_MS });
   const [sceneVersion, setSceneVersion] = useState(0);
   const seances = useSeances(engine, tutor, sceneVersion);
+  const { setSeance } = tutor;
+  useEffect(() => setSeance(seances.currentId), [seances.currentId, setSeance]);
   const error = tutor.error ?? seances.error;
 
   return (
     <div className="app">
-      <Header status={tutor.status} latencyMs={tutor.latencyMs}>
+      <Header status={tutor.status} latencyMs={tutor.latencyMs} brain={tutor.brain}>
         <KeysMenu />
         <SeancesMenu list={seances.list} currentId={seances.currentId} onNew={() => void seances.startNew()} onOpen={(id) => void seances.open(id)} onDelete={(id) => void seances.remove(id)} />
       </Header>

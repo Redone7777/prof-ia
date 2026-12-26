@@ -1,7 +1,9 @@
 import { expect, test } from "vitest";
 import { buildLessonPrompt } from "../../src/tutor/lessonPrompt.ts";
 
-const ask = (o: Partial<Parameters<typeof buildLessonPrompt>[0]>) => buildLessonPrompt({ question: "Et après ?", messages: [], board: [], remaining: [], hasImage: false, ...o });
+const build = (o: Partial<Parameters<typeof buildLessonPrompt>[0]>) => buildLessonPrompt({ question: "Et après ?", messages: [], board: [], remaining: [], hasImage: false, ...o });
+/** Ce que lit un cerveau qui ne garde rien d'une question à l'autre (Gemini) : la conversation, puis le reste. */
+const ask = (o: Partial<Parameters<typeof buildLessonPrompt>[0]>) => { const r = build(o); return r.history ? `${r.history}\n\n${r.prompt}` : r.prompt; };
 test("question : conversation, tableau et suite prévue sont transmis", () => {
   const p = ask({
     messages: [{ role: "user", text: "C'est quoi LTL ?" }, { role: "prof", text: "La logique temporelle linéaire…" }],
@@ -37,4 +39,12 @@ test("ce que l'élève a écrit ou dessiné lui-même est transmis, avec l'image
   expect(p).toMatch(/l'élève a (écrit|dessiné)[^\n]*lui-même/i);
   expect(p).toMatch(/image du tableau/i);
   expect(ask({})).not.toMatch(/lui-même/);
+});
+
+test("la conversation est à part : un cerveau qui s'en souvient déjà (session Claude) ne la reçoit pas deux fois", () => {
+  const r = build({ messages: [{ role: "user", text: "C'est quoi LTL ?" }], board: ["title : titre : LTL"] });
+  expect(r.history).toContain("Élève : C'est quoi LTL ?");
+  expect(r.prompt).not.toContain("C'est quoi LTL ?");
+  expect(r.prompt).toContain("title : titre : LTL");
+  expect(build({}).history).toBe("");
 });

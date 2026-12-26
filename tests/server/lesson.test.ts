@@ -86,3 +86,71 @@ test("l'image du tableau (dessins de l'élève) part avec la photo et la questio
     { text: "Corrige" },
   ]);
 });
+
+/** Faux Claude Code : `answer` donne la réponse, ou l'erreur, pour chaque question. */
+function claude(answer: () => string[] | Error, ok = true) {
+  const asked: string[] = [];
+  const desynced: string[] = [];
+  return {
+    asked, desynced,
+    available: async () => ok,
+    desync: (s: string) => { desynced.push(s); },
+    async *open(req: { prompt: string }) {
+      asked.push(req.prompt);
+      const r = answer();
+      if (r instanceof Error) throw r;
+      for (const text of r) yield { text, thought: false };
+    },
+  };
+}
+
+test("Claude Code connecté : il prépare la leçon, Gemini n'est pas appelé", async () => {
+  const b = brain(() => ["gemini"]);
+  const c = claude(() => ["[{", "}]"]);
+  const served: string[] = [];
+  expect(await collect(streamLesson(b.makeClient, ["k1"], { prompt: "?", seance: "s1" }, { claude: c, onServed: (w) => served.push(w) }))).toBe("[{}]");
+  expect(b.calls).toHaveLength(0);
+  expect(served).toEqual(["claude"]);
+});
+test("Claude indisponible : Gemini prend le relais, Claude se repose, puis on le réessaie", async () => {
+  const b = brain(() => ["gemini"]);
+  const c = claude(() => new Error("Claude Code s'est arrêté"));
+  const resting = new Map<string, number>();
+  const served: string[] = [];
+  let now = 0;
+  const ask = () => collect(streamLesson(b.makeClient, ["k1"], { prompt: "?", seance: "s1" }, { claude: c, resting, now: () => now, onServed: (w) => served.push(w) }));
+  expect(await ask()).toBe("gemini");
+  expect(served).toEqual([BRAIN_MODELS[0]]);
+  expect(c.desynced).toEqual(["s1"]);
+  await ask();
+  expect(c.asked).toHaveLength(1);
+  now = 11 * 60_000;
+  await ask();
+  expect(c.asked).toHaveLength(2);
+});
+test("limite de l'abonnement Claude : il se repose jusqu'à l'heure annoncée", async () => {
+  const b = brain(() => ["gemini"]);
+  const c = claude(() => Object.assign(new Error("usage limit reached"), { until: 5 * 3600_000 }));
+  const resting = new Map<string, number>();
+  let now = 0;
+  const ask = () => collect(streamLesson(b.makeClient, ["k1"], { prompt: "?" }, { claude: c, resting, now: () => now }));
+  await ask();
+  now = 4 * 3600_000; await ask();
+  expect(c.asked).toHaveLength(1);
+  now = 5 * 3600_000 + 1; await ask();
+  expect(c.asked).toHaveLength(2);
+});
+test("Claude Code non connecté : Gemini seul, comme avant", async () => {
+  const b = brain(() => ["gemini"]);
+  const c = claude(() => ["claude"], false);
+  expect(await collect(streamLesson(b.makeClient, ["k1"], { prompt: "?" }, { claude: c }))).toBe("gemini");
+  expect(c.asked).toHaveLength(0);
+});
+test("sans clé Gemini, Claude Code suffit pour préparer la leçon", async () => {
+  expect(await collect(streamLesson(brain(() => []).makeClient, [], { prompt: "?" }, { claude: claude(() => ["ok"]) }))).toBe("ok");
+});
+test("Gemini ne garde rien d'une question à l'autre : il reçoit la conversation avant la question", async () => {
+  const b = brain(() => ["ok"]);
+  await collect(streamLesson(b.makeClient, ["k1"], { prompt: "Q", history: "Élève : salut" }));
+  expect(b.calls[0].params.contents[0].parts).toEqual([{ text: "Élève : salut\n\nQ" }]);
+});

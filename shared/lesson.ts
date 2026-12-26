@@ -10,9 +10,13 @@ export interface Beat {
   draw: DrawCall[];
 }
 
-/** Question envoyée au serveur : le texte complet (historique compris) et l'image éventuelle (JPEG base64). */
+/** Question envoyée au serveur : le texte (tableau, question…), la conversation à part, et l'image éventuelle (JPEG base64). */
 export interface LessonRequest {
   prompt: string;
+  /** Conversation jusqu'ici : inutile pour une session Claude qui l'a déjà vue. */
+  history?: string;
+  /** Séance en cours : chaque séance garde sa propre session Claude. */
+  seance?: string;
   image?: string;
   /** Vrai problème (exercice, calcul, code, incompréhension) : le cerveau réfléchit plus longtemps avant de répondre. */
   deep?: boolean;

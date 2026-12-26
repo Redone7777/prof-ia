@@ -11,7 +11,7 @@ const STATUS: Record<TutorStatus, { label: string; tone: string }> = {
   error: { label: "Déconnecté", tone: "red" },
 };
 
-export function Header({ status, latencyMs, children }: { status: TutorStatus; latencyMs: number | null; children?: ReactNode }) {
+export function Header({ status, latencyMs, brain = null, children }: { status: TutorStatus; latencyMs: number | null; brain?: string | null; children?: ReactNode }) {
   const s = STATUS[status];
   return (
     <header className="header">
@@ -31,6 +31,7 @@ export function Header({ status, latencyMs, children }: { status: TutorStatus; l
           <span className="pill-dot" />
           {s.label}
         </span>
+        {brain && <span className="chip" data-testid="brain" title="Le modèle qui a préparé la dernière réponse">Cerveau : {brain}</span>}
         {latencyMs !== null && <span className="chip">Latence {latencyMs} ms</span>}
       </div>
     </header>

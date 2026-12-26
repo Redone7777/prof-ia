@@ -32,73 +32,118 @@ export interface LessonOptions {
   now?: () => number;
   signal?: AbortSignal;
   firstTextMs?: number;
+  /** Claude Code, essayé avant Gemini s'il est connecté. */
+  claude?: SessionBrain;
+  /** Prévenu dès que la leçon commence : « claude » ou le modèle Gemini qui répond. */
+  onServed?: (name: string) => void;
 }
 
 class Silent extends Error {}
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
+/** Cerveau qui garde une session par séance (Claude Code) : voir server/claude.ts. */
+export interface SessionBrain {
+  available(now: number): Promise<boolean>;
+  open(req: LessonRequest, signal: AbortSignal): AsyncGenerator<{ text: string; thought: boolean }, void>;
+  desync(seance: string | undefined): void;
+}
+
+/** Une façon de préparer la leçon : Claude, ou un modèle Gemini avec une clé. */
+interface Attempt {
+  name: string;
+  skip(): boolean;
+  parts(signal: AbortSignal): AsyncGenerator<{ text: string; thought: boolean }, void>;
+  fail(err: unknown): void;
+}
+
 /**
- * Réponse du cerveau (JSON) au fil de l'eau. Clé épuisée, modèle saturé ou muet : on passe à la clé
- * suivante, puis au modèle suivant, tant que rien n'a été envoyé.
+ * Réponse du cerveau (JSON) au fil de l'eau. Claude Code d'abord s'il est connecté ; sinon, ou s'il échoue, Gemini :
+ * clé épuisée, modèle saturé ou muet, on passe à la clé suivante, puis au modèle suivant, tant que rien n'a été envoyé.
  */
 export async function* streamLesson(
   makeClient: (apiKey: string) => BrainClient,
   keys: string[],
   req: LessonRequest,
-  { resting = new Map(), now = Date.now, signal, firstTextMs = FIRST_TEXT_MS }: LessonOptions = {},
+  { resting = new Map(), now = Date.now, signal, firstTextMs = FIRST_TEXT_MS, claude, onServed }: LessonOptions = {},
 ): AsyncGenerator<string, void> {
-  if (keys.length === 0) throw new Error("Aucune clé Gemini utilisable : ajoute-en une avec le bouton Clés API.");
   const rests = (what: string) => (resting.get(what) ?? 0) > now();
-  let last: unknown = new Error("429 : tous les modèles sont au repos, réessaie dans une minute");
+  const attempts: Attempt[] = [];
+  if (claude && !rests("claude") && (await claude.available(now()))) {
+    attempts.push({
+      name: "claude",
+      skip: () => rests("claude"),
+      parts: (sig) => claude.open(req, sig),
+      // Limite de l'abonnement : Claude a dit quand elle se lève. Sinon on le laisse tranquille dix minutes.
+      fail: (err) => resting.set("claude", (err as { until?: number }).until ?? now() + 10 * MINUTE),
+    });
+  }
+  // Gemini ne garde rien d'une question à l'autre : il reçoit toute la conversation.
+  const alone = { ...req, prompt: req.history ? `${req.history}\n\n${req.prompt}` : req.prompt };
   for (const model of BRAIN_MODELS) {
     for (const key of keys) {
-      if (rests(model) || rests(key) || rests(`${model} ${key}`)) continue;
-      const attempt = new AbortController();
-      const stop = () => attempt.abort();
-      signal?.addEventListener("abort", stop);
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      let sent = false;
-      try {
-        let mute: (err: Error) => void = () => {};
-        const silence = new Promise<never>((_, reject) => { mute = reject; });
-        silence.catch(() => {}); // si tout va bien, personne ne l'attend plus
-        // Chaque bout de réflexion prouve que le modèle travaille : le délai repart de zéro.
-        const arm = () => {
-          clearTimeout(timer);
-          timer = setTimeout(() => mute(new Silent(`${model} ne répond pas (503)`)), firstTextMs);
-        };
-        arm();
-        const t0 = Date.now();
-        let firstThought = 0;
-        const parts = open(makeClient(key), model, req, attempt.signal);
-        for (;;) {
-          const part = await (sent ? parts.next() : Promise.race([parts.next(), silence]));
-          if (part.done) break;
-          if (part.value.thought) {
-            firstThought ||= Date.now() - t0;
-            if (!sent) arm();
-            continue;
-          }
-          if (!sent) console.info(`[leçon] ${model} (réflexion ${req.deep ? "poussée" : "rapide"}) : ${firstThought ? `réfléchit à ${(firstThought / 1000).toFixed(1)} s, ` : "aucun signe de réflexion, "}premier mot à ${((Date.now() - t0) / 1000).toFixed(1)} s`);
-          sent = true;
-          clearTimeout(timer);
-          yield part.value.text;
-        }
-        if (sent) return;
-        last = new Error(`${model} n'a rien répondu`);
-      } catch (err) {
-        if (sent || signal?.aborted) throw err;
-        last = err;
-        const failure = classifyKeyFailure(message(err));
-        if (err instanceof Silent) resting.set(model, now() + 10 * MINUTE);
-        else if (failure === "credits" || failure === "key") resting.set(key, now() + 60 * MINUTE);
-        else resting.set(`${model} ${key}`, now() + (/per.?day/i.test(message(err)) ? 60 : 1) * MINUTE);
-        console.warn(`[leçon] ${model} indisponible : ${message(err).slice(0, 200)}`);
-      } finally {
+      attempts.push({
+        name: model,
+        skip: () => rests(model) || rests(key) || rests(`${model} ${key}`),
+        parts: (sig) => open(makeClient(key), model, alone, sig),
+        fail: (err) => {
+          const failure = classifyKeyFailure(message(err));
+          if (err instanceof Silent) resting.set(model, now() + 10 * MINUTE);
+          else if (failure === "credits" || failure === "key") resting.set(key, now() + 60 * MINUTE);
+          else resting.set(`${model} ${key}`, now() + (/per.?day/i.test(message(err)) ? 60 : 1) * MINUTE);
+        },
+      });
+    }
+  }
+  if (attempts.length === 0 && keys.length === 0) throw new Error("Aucune clé Gemini utilisable : ajoute-en une avec le bouton Clés API.");
+  let last: unknown = new Error("429 : tous les modèles sont au repos, réessaie dans une minute");
+  for (const a of attempts) {
+    if (a.skip()) continue;
+    const attempt = new AbortController();
+    const stop = () => attempt.abort();
+    signal?.addEventListener("abort", stop);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let sent = false;
+    try {
+      let mute: (err: Error) => void = () => {};
+      const silence = new Promise<never>((_, reject) => { mute = reject; });
+      silence.catch(() => {}); // si tout va bien, personne ne l'attend plus
+      // Chaque bout de réflexion prouve que le modèle travaille : le délai repart de zéro.
+      const arm = () => {
         clearTimeout(timer);
-        signal?.removeEventListener("abort", stop);
-        attempt.abort(); // coupe une réponse abandonnée en route
+        timer = setTimeout(() => mute(new Silent(`${a.name} ne répond pas (503)`)), firstTextMs);
+      };
+      arm();
+      const t0 = Date.now();
+      let firstThought = 0;
+      const parts = a.parts(attempt.signal);
+      for (;;) {
+        const part = await (sent ? parts.next() : Promise.race([parts.next(), silence]));
+        if (part.done) break;
+        if (part.value.thought) {
+          firstThought ||= Date.now() - t0;
+          if (!sent) arm();
+          continue;
+        }
+        if (!sent) {
+          console.info(`[leçon] ${a.name} (réflexion ${req.deep ? "poussée" : "rapide"}) : ${firstThought ? `réfléchit à ${(firstThought / 1000).toFixed(1)} s, ` : "aucun signe de réflexion, "}premier mot à ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+          if (a.name !== "claude") claude?.desync(req.seance);
+          onServed?.(a.name);
+        }
+        sent = true;
+        clearTimeout(timer);
+        yield part.value.text;
       }
+      if (sent) return;
+      last = new Error(`${a.name} n'a rien répondu`);
+    } catch (err) {
+      if (sent || signal?.aborted) throw err;
+      last = err;
+      a.fail(err);
+      console.warn(`[leçon] ${a.name} indisponible : ${message(err).slice(0, 200)}`);
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", stop);
+      attempt.abort(); // coupe une réponse abandonnée en route
     }
   }
   throw last;

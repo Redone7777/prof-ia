@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { streamLesson, type BrainClient } from "./lesson.ts";
+import { streamLesson, type BrainClient, type SessionBrain } from "./lesson.ts";
 import { createToken, type TokenClient } from "./token.ts";
 import { isLocalRequest } from "./guard.ts";
 import type { KeyRing } from "./keyring.ts";
@@ -11,11 +11,20 @@ export interface AppDeps {
   ring: KeyRing;
   seances: ReturnType<typeof seanceStore>;
   makeClient: (apiKey: string) => TokenClient & BrainClient;
+  /** Claude Code, cerveau principal s'il est installé et connecté. */
+  claude?: SessionBrain;
 }
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-export function createApp({ ring, seances, makeClient }: AppDeps) {
+/** Erreur du cerveau lisible par l'élève : Google renvoie parfois son JSON brut. */
+function lessonError(err: unknown): string {
+  const m = message(err);
+  if (/\b503\b|UNAVAILABLE|high demand|overloaded/i.test(m)) return "Les modèles du prof sont saturés en ce moment. Réessaie dans une minute.";
+  return m;
+}
+
+export function createApp({ ring, seances, makeClient, claude }: AppDeps) {
   const app = new Hono();
   /** Modèles et clés du cerveau à laisser reposer (quota atteint, muets…). */
   const resting = new Map<string, number>();
@@ -54,15 +63,23 @@ export function createApp({ ring, seances, makeClient }: AppDeps) {
 
   // Leçon préparée par le cerveau, transmise au fil de l'eau (JSON brut, découpé par le navigateur).
   app.post("/api/lesson", async (c) => {
-    const body = (await c.req.json().catch(() => null)) as { prompt?: unknown; image?: unknown; deep?: unknown; board?: unknown } | null;
+    const body = (await c.req.json().catch(() => null)) as { prompt?: unknown; image?: unknown; deep?: unknown; board?: unknown; history?: unknown; seance?: unknown } | null;
     if (typeof body?.prompt !== "string" || !body.prompt.trim()) return c.json({ error: "question vide" }, 400);
     const image = typeof body.image === "string" && body.image ? body.image : undefined;
-    const lesson = streamLesson(makeClient, ring.usable(Date.now()), { prompt: body.prompt, image, deep: body.deep === true, ...(typeof body.board === "string" && body.board ? { board: body.board } : {}) }, { resting, signal: c.req.raw.signal });
+    const text = (v: unknown) => (typeof v === "string" && v ? v : undefined);
+    const extra = { board: text(body.board), history: text(body.history), seance: text(body.seance) };
+    let served = "";
+    const lesson = streamLesson(
+      makeClient,
+      ring.usable(Date.now()),
+      { prompt: body.prompt, image, deep: body.deep === true, ...Object.fromEntries(Object.entries(extra).filter(([, v]) => v)) },
+      { resting, signal: c.req.raw.signal, ...(claude ? { claude } : {}), onServed: (name) => { served = name; } },
+    );
     let first: IteratorResult<string, void>;
     try {
       first = await lesson.next();
     } catch (err) {
-      return c.json({ error: message(err) }, 503);
+      return c.json({ error: lessonError(err) }, 503);
     }
     const encoder = new TextEncoder();
     const stream = new ReadableStream<Uint8Array>({
@@ -82,7 +99,8 @@ export function createApp({ ring, seances, makeClient }: AppDeps) {
         await lesson.return();
       },
     });
-    return new Response(stream, { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
+    // Cerveau qui répond (claude ou le modèle Gemini) : affiché dans l'appli.
+    return new Response(stream, { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Prof-Brain": served } });
   });
 
   app.get("/api/keys", (c) => c.json(ring.list(Date.now())));

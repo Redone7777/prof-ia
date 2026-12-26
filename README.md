@@ -25,6 +25,12 @@ Tu peux ajouter plusieurs clés, même de comptes Google différents. Quand une 
 
 Les clés restent sur ton ordinateur. Ne partage jamais tes clés ni le dossier `data/`.
 
+## Avec un abonnement Claude (facultatif)
+
+Si [Claude Code](https://claude.com/claude-code) est installé et connecté sur ton ordinateur (`claude` dans un terminal), c'est lui qui prépare les explications : il est plus rapide et réfléchit mieux. Gemini reste la voix du prof, et prend le relais si Claude est indisponible ou si la limite de ton abonnement est atteinte. L'en-tête affiche quel cerveau a répondu.
+
+Chaque séance garde sa propre conversation avec Claude : il se souvient de tout ce qui s'y est dit, même quand tu rouvres la séance plus tard. Pour ne pas utiliser Claude : `PROF_IA_CLAUDE=off npm run dev`.
+
 ## Utiliser
 
 - **Parler :** clique sur le micro. Un casque évite que le prof s'entende lui-même.

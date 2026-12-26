@@ -11,7 +11,7 @@ Tout tourne en local, sur l'ordinateur de l'élève. Chaque utilisateur met ses 
 ## Architecture : un cerveau et une voix
 
 1. L'élève pose sa question. `src/tutor/useTutor.ts` envoie au serveur la question, la conversation et le contenu du tableau (`src/tutor/lessonPrompt.ts`).
-2. **Le cerveau** (`server/lesson.ts`, un modèle texte Gemini) répond en JSON, au fil de l'eau, par une liste de « temps » : `[{"say": "phrase à dire", "draw": [{"tool": "write_text", "args": {...}}]}]`. Son prompt est `BRAIN_PROMPT` dans `shared/prompt.ts`. Si un modèle est saturé ou épuisé, le serveur passe à la clé suivante, puis au modèle suivant (`BRAIN_MODELS`).
+2. **Le cerveau** répond en JSON, au fil de l'eau, par une liste de « temps » : `[{"say": "phrase à dire", "draw": [{"tool": "write_text", "args": {...}}]}]`. Son prompt est `BRAIN_PROMPT` dans `shared/prompt.ts`. Si Claude Code est installé et connecté, c'est lui (`server/claude.ts`) : une session reste ouverte par séance (`claude -p --input-format stream-json`), sans aucun outil ni réglage de l'utilisateur, et elle se reprend après un redémarrage. Sinon, ou s'il échoue, Gemini (`server/lesson.ts`) : si un modèle est saturé ou épuisé, le serveur passe à la clé suivante, puis au modèle suivant (`BRAIN_MODELS`). Gemini ne garde rien : il reçoit toute la conversation (`history`) à chaque question.
 3. **La voix** (Gemini Live, `src/live/session.ts`, modèle `LIVE_MODEL` dans `shared/liveConfig.ts`) n'a aucun outil. On lui envoie `DIS : <phrase>` et elle la lit. Ses réactions spontanées au micro ne sont ni jouées ni affichées.
 4. `src/tutor/lessonPlayer.ts` enchaîne les temps : il dessine, fait dire la phrase, attend que la voix ait fini, puis passe au temps suivant. Il gère aussi les interruptions et l'arrêt (bouton, Échap, « arrête »).
 5. **Le tableau** (`src/board/`) valide chaque dessin, le place dans une bande qui descend et ne s'efface jamais (sur un écran large, un schéma ou du code se met à droite du texte qui l'annonce), puis le dessine dans Excalidraw avec un effet manuscrit. `src/sync/drawQueue.ts` cale les dessins sur la lecture audio.
@@ -76,6 +76,7 @@ Pour utiliser un autre port pour le serveur : `PROF_IA_API_PORT=9000 npm run dev
 - **Ne commite jamais `data/`** : il contient les clés (`keys.json`) et les séances de l'utilisateur. Il est dans `.gitignore`.
 - **Ne demande jamais à l'utilisateur de coller sa clé dans le chat.** Elle s'ajoute dans l'appli, bouton Clés API.
 - **La voix n'a pas d'outils.** Ce que l'élève voit au tableau vient du cerveau. Ne redonne pas d'outils à la voix : deux IA se mettraient à répondre en même temps.
+- **Claude Code tourne sans aucun outil** (`--tools ""`), sans les réglages, hooks ni serveurs MCP de l'utilisateur, dans un dossier hors du projet : la question d'un élève ne doit jamais pouvoir lire un fichier ou lancer une commande.
 - **Le tableau ne s'efface jamais** : on écrit toujours à la suite, plus bas.
 - **Après un changement de prompt**, fais un essai réel (avec l'accord de l'utilisateur, car il consomme du quota) : un prompt qui passe les tests peut quand même donner de mauvais tableaux.
 

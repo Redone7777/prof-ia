@@ -9,7 +9,7 @@ import { LiveSession, type LiveEvent } from "../live/session.ts";
 import { DrawQueue } from "../sync/drawQueue.ts";
 import { toJpegBase64, toThumbnail } from "./image.ts";
 import { FreshIds } from "./freshIds.ts";
-import { fetchLesson } from "./lessonApi.ts";
+import { brainLabel, fetchLesson } from "./lessonApi.ts";
 import { needsDeepThinking } from "../../shared/lesson.ts";
 import { LessonPlayer } from "./lessonPlayer.ts";
 import { buildLessonPrompt } from "./lessonPrompt.ts";
@@ -64,8 +64,11 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
   const [status, setStatus] = useState<TutorStatus>("idle");
   const [transcript, dispatch] = useReducer(transcriptReducer, initialTranscript);
   const messagesRef = useRef(transcript.messages);
+  const seanceRef = useRef<string | undefined>(undefined);
   messagesRef.current = transcript.messages;
   const [latencyMs, setLatencyMs] = useState<number | null>(null);
+  /** Cerveau qui a préparé la dernière réponse : Claude ou Gemini. */
+  const [brain, setBrain] = useState<string | null>(null);
   const [micOn, setMicOn] = useState(false);
   const [boardItems, setBoardItems] = useState<BoardItem[]>([]);
   const [pendingDraws, setPendingDraws] = useState(0);
@@ -196,7 +199,7 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
       if (blob) boardImage = await toJpegBase64(blob, 1280).catch(() => "");
       if (s.thinking !== thinking) return;
     }
-    const prompt = buildLessonPrompt({
+    const { prompt, history } = buildLessonPrompt({
       question,
       messages: messagesRef.current,
       board: (engine?.items() ?? []).map((i) => `${i.id} : ${i.summary}`),
@@ -206,11 +209,11 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
       hasBoardImage: boardImage !== "",
     });
     try {
-      const count = await fetchLesson({ prompt, deep: needsDeepThinking(question, s.lastImage !== "" || boardImage !== ""), ...(s.lastImage ? { image: s.lastImage } : {}), ...(boardImage ? { board: boardImage } : {}) }, thinking.signal, (beat) => {
+      const count = await fetchLesson({ prompt, ...(history ? { history } : {}), ...(seanceRef.current ? { seance: seanceRef.current } : {}), deep: needsDeepThinking(question, s.lastImage !== "" || boardImage !== ""), ...(s.lastImage ? { image: s.lastImage } : {}), ...(boardImage ? { board: boardImage } : {}) }, thinking.signal, (beat) => {
         if (s.thinking !== thinking) return;
         trace(s.player, "beat", beat.say);
         lesson.add(beat);
-      });
+      }, (name) => setBrain(brainLabel(name)));
       if (s.thinking !== thinking) return;
       if (count === 0) throw new Error("le prof n'a rien préparé, repose ta question");
     } catch (err) {
@@ -543,6 +546,11 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
    * Changement de séance : coupe la session Gemini en cours (la prochaine question en ouvrira
    * une nouvelle ; le cerveau reçoit la conversation et le tableau de la séance) et affiche ses messages.
    */
+  /** Séance en cours : le serveur garde une session Claude par séance. */
+  const setSeance = useCallback((id: string) => {
+    seanceRef.current = id;
+  }, []);
+
   const switchSeance = useCallback((messages: ChatMessage[]) => {
     const s = r.current;
     s.mic?.stop();
@@ -570,5 +578,5 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     return s.player?.isPlaying() ? s.player.level() : (s.mic?.active?.level() ?? 0);
   }, []);
 
-  return { status, messages: transcript.messages, latencyMs, micOn, boardItems, pendingDraws, thinking, error, stop, toggleMic, sendText, sendImage, reconnect, switchSeance, level };
+  return { status, messages: transcript.messages, latencyMs, brain, micOn, boardItems, pendingDraws, thinking, error, stop, toggleMic, sendText, sendImage, reconnect, switchSeance, setSeance, level };
 }

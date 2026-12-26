@@ -3,18 +3,20 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../../server/app.ts";
+import type { SessionBrain } from "../../server/lesson.ts";
 import { KeyRing } from "../../server/keyring.ts";
 import { seanceStore } from "../../server/seances.ts";
 
 const A = "AIzaSyAAAAAAAAAAAAAAAA1111";
 const B = "AIzaSyBBBBBBBBBBBBBBBB2222";
-async function setup(keys: string[], refuse: string[] = [], lesson: string[] | Error = []) {
+async function setup(keys: string[], refuse: string[] = [], lesson: string[] | Error = [], claude?: SessionBrain) {
   const dir = mkdtempSync(join(tmpdir(), "app-"));
   const ring = new KeyRing(join(dir, "keys.json"), keys);
   await ring.load();
   const used: string[] = [];
   const app = createApp({
     ring,
+    ...(claude ? { claude } : {}),
     seances: seanceStore(join(dir, "seances")),
     makeClient: (key) => ({
       models: {
@@ -96,4 +98,27 @@ test("DELETE /api/seances/:id supprime la séance ; id invalide refusé", async 
   expect((await call("DELETE", "a1")).status).toBe(200);
   expect((await call("GET", "a1")).status).toBe(404);
   expect((await call("DELETE", "A_B")).status).toBe(400);
+});
+
+test("leçon avec Claude Code : il reçoit la séance et la conversation, et l'appli sait qui a répondu", async () => {
+  const got: object[] = [];
+  const claude: SessionBrain = {
+    available: async () => true,
+    desync: () => {},
+    async *open(r) { got.push(r); yield { text: "[{}]", thought: false }; },
+  };
+  const { req } = await setup([A], [], ["gemini"], claude);
+  const res = await req("/api/lesson", { method: "POST", body: JSON.stringify({ prompt: "Q", history: "Élève : salut", seance: "s1" }) });
+  expect(await res.text()).toBe("[{}]");
+  expect(res.headers.get("x-prof-brain")).toBe("claude");
+  expect(got[0]).toMatchObject({ prompt: "Q", history: "Élève : salut", seance: "s1" });
+});
+test("leçon : Gemini saturé partout → message simple, pas l'erreur brute de Google", async () => {
+  const raw = `{"error":{"message":"{\\n \\"error\\": {\\n \\"code\\": 503,\\n \\"message\\": \\"This model is currently experiencing high demand.\\",\\n \\"status\\": \\"UNAVAILABLE\\"\\n }\\n}\\n","code":503,"status":"Service Unavailable"}}`;
+  const { req } = await setup([A], [], new Error(raw));
+  const res = await req("/api/lesson", { method: "POST", body: JSON.stringify({ prompt: "?" }) });
+  expect(res.status).toBe(503);
+  const { error } = await res.json();
+  expect(error).toMatch(/saturé/);
+  expect(error).not.toMatch(/[{}]/);
 });
