@@ -7,13 +7,13 @@ Un prof particulier virtuel qui explique **à l'oral et au tableau en même temp
 **Windows :** ouvre **PowerShell** (menu Démarrer, tape « PowerShell ») et colle :
 
 ```powershell
-irm https://raw.githubusercontent.com/Redone7777/prof-ia/main/install.ps1 | iex
+irm https://github.com/Redone7777/prof-ia/raw/main/install.ps1 | iex
 ```
 
 **Mac et Linux :** ouvre un terminal et colle :
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Redone7777/prof-ia/main/install.sh | sh
+curl -fsSL https://github.com/Redone7777/prof-ia/raw/main/install.sh | sh
 ```
 
 La commande installe Node.js s'il manque, télécharge Prof IA dans le dossier `prof-ia` de ton compte, puis l'ouvre dans ton navigateur (la première fois prend une ou deux minutes). Il ne reste qu'à créer une clé gratuite sur [Google AI Studio](https://aistudio.google.com/apikey) et à la coller dans **Clés API**, en haut à droite.

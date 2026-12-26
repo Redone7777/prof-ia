@@ -1,5 +1,5 @@
 # Installe ou met à jour Prof IA sous Windows, puis le lance. Dans PowerShell :
-#   irm https://raw.githubusercontent.com/Redone7777/prof-ia/main/install.ps1 | iex
+#   irm https://github.com/Redone7777/prof-ia/raw/main/install.ps1 | iex
 # Dossier : $HOME\prof-ia (autre dossier : $env:PROF_IA_DIR). Tes clés et tes séances (data\) sont gardées.
 # Compatible Windows PowerShell 5.1 : pas de ?? ni d'opérateur ternaire.
 # Tout est dans une fonction : avec « irm | iex », un exit fermerait la fenêtre de l'utilisateur avant qu'il lise l'erreur,

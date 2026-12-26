@@ -1,6 +1,6 @@
 #!/bin/sh
 # Installe ou met à jour Prof IA sur Mac ou Linux, puis le lance. Dans un terminal :
-#   curl -fsSL https://raw.githubusercontent.com/Redone7777/prof-ia/main/install.sh | sh
+#   curl -fsSL https://github.com/Redone7777/prof-ia/raw/main/install.sh | sh
 # Dossier : ~/prof-ia (autre dossier : PROF_IA_DIR=/chemin). Tes clés et tes séances (data/) sont gardées.
 set -eu
 
