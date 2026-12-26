@@ -23,11 +23,19 @@ test("le prompt impose les délimiteurs $…$ pour le TeX", () => {
   expect(BRAIN_PROMPT).toMatch(/toujours entre \$…\$/i);
 });
 test("le prompt impose d'écrire régulièrement, y compris pour une notion et pour un exemple demandé", () => {
-  expect(BRAIN_PROMPT).toMatch(/une ou deux phrases au maximum/);
+  expect(BRAIN_PROMPT).toMatch(/une phrase courte, deux au plus/);
   expect(BRAIN_PROMPT).not.toMatch(/deux ou trois phrases/);
   expect(BRAIN_PROMPT).toMatch(/notion/i);
   expect(BRAIN_PROMPT).toMatch(/exemple.*au tableau/i);
   expect(BRAIN_PROMPT).not.toMatch(/ne reçoit que/);
+});
+test("une seule idée par réponse, expliquée en entier : pas tout le chapitre d'un coup, la suite est proposée à la fin", () => {
+  expect(BRAIN_PROMPT).toMatch(/Une seule idée par réponse/);
+  expect(BRAIN_PROMPT).toMatch(/jusqu'au bout de cette idée/);
+  expect(BRAIN_PROMPT).not.toMatch(/six à douze/);
+  expect(BRAIN_PROMPT).toMatch(/trois à cinq temps/);
+  expect(BRAIN_PROMPT).toMatch(/vingtaine de mots/);
+  expect(BRAIN_PROMPT).not.toMatch(/construis une fiche élément par élément/);
 });
 test("le prompt fait aller au bout de l'explication et finir par une seule question", () => {
   expect(BRAIN_PROMPT).toMatch(/jusqu'au bout/);
