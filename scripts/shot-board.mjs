@@ -76,6 +76,12 @@ const BOARDS = {
     ["draw_diagram",{"id":"verrou","direction":"LR","nodes":[{"id":"t1","label":"Thread 1","shape":"man","color":"blue"},{"id":"v","label":"Verrou","color":"orange"},{"id":"t2","label":"Thread 2","shape":"woman","color":"purple"}],"edges":[{"from":"t1","to":"v","label":"lock()"},{"from":"t2","to":"v","label":"attend","dashed":true}]}],
     ["draw_diagram",{"id":"web","direction":"TD","nodes":[{"id":"u","label":"Utilisateur","shape":"person"},{"id":"n","label":"Navigateur","color":"blue"},{"id":"s","label":"Serveur","color":"purple"}],"edges":[{"from":"u","to":"n","label":"clique"},{"from":"n","to":"s","label":"GET /"}]}],
   ],
+  code: [
+    ["write_code", {"id":"code-java","code":"// Les threads qui ont besoin de la config\nsynchronized (verrou) {\n    while (!configPrete) {\n        verrou.wait();\n    }\n}\n\n// Le thread qui a chargé la config\nsynchronized (verrou) {\n    configPrete = true;\n    verrou.notifyAll();\n}","language":"java"}],
+    ["write_code", {"id":"code-python","code":"def carre(x):  # une fonction simple\n    \"\"\"Renvoie x au carré.\"\"\"\n    return x ** 2\n\nprint(carre(12), None, True)","language":"python"}],
+    ["write_code", {"id":"code-sql","code":"SELECT nom, COUNT(*) AS total\nFROM eleves e JOIN notes n ON n.eleve = e.id\nWHERE n.valeur >= 10 -- admis\nGROUP BY nom ORDER BY total DESC;","language":"sql"}],
+    ["write_code", {"id":"code-long","code":"String message = String.format(\"Bonjour %s, tu as %d nouveaux messages et %d notifications\", prenom, nbMessages, nbNotifications);","language":"java"}],
+  ],
   maquettes: [
     ["draw_mockup",{"id":"connexion","title":"Connexion","widgets":[{"kind":"text","label":"Bienvenue !"},{"kind":"input","label":"Email"},{"kind":"input","label":"Mot de passe"},{"kind":"checkbox","label":"Rester connecté","on":true},{"kind":"button","label":"Se connecter"}]}],
     ["draw_mockup",{"id":"tout","title":"Réglages du profil","widgets":[{"kind":"search","label":"Rechercher un ami"},{"kind":"dropdown","label":"Choisis ton pays de naissance"},{"kind":"radio","label":"Élève","on":true},{"kind":"radio","label":"Prof"},{"kind":"toggle","label":"Notifications","on":true},{"kind":"slider","label":"Volume"},{"kind":"textarea","label":"Présente-toi"},{"kind":"image","label":"Photo de profil"},{"kind":"video","label":"Vidéo de présentation"}]}],

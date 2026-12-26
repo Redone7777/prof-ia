@@ -2,6 +2,7 @@ import { boardGlyphs, stepText, toHandwritten } from "./strayTex.ts";
 import { drawDiagram } from "./diagram.ts";
 import { drawSequence } from "./sequence.ts";
 import { drawMockup } from "./mockup.ts";
+import { CODE_COLORS, highlightCode, wrapCodeLine } from "./code.ts";
 import { ACCENT, FONT, INK, MARKER, PEN } from "./palette.ts";
 import { layoutDerivation } from "./derivation.ts";
 import { layoutTree } from "./tree.ts";
@@ -138,14 +139,33 @@ export async function renderCommand(cmd: BlockCommand, ctx: RenderContext): Prom
     case "write_code": {
       const pad = 14;
       const measure = (s: string, fontSize: number) => ctx.measure(s, fontSize, FONT.ComicShanns);
-      const source = cmd.code.split("\n");
-      const size = fitSize(source, 18, W - 2 * pad, measure);
-      const lines = source.flatMap((l) => wrapText(l, W - 2 * pad, (s) => measure(s, size)));
-      const width = Math.min(W, Math.max(...lines.map((l) => measure(l, size)), 40) + 2 * pad);
-      const height = Math.ceil(lines.length * size * LINE_HEIGHT) + 2 * pad;
+      const source = cmd.code.replace(/\t/g, "    ").split("\n");
+      // Le code rétrécit un peu pour tenir, jamais sous 15 px : en dessous, il passe à la ligne.
+      const fitted = fitSize(source, 18, W - 2 * pad, measure);
+      const size = fitted < 15 ? 18 : fitted;
+      // La police du code a des caractères de même largeur : chaque morceau coloré se place à sa colonne.
+      const char = measure("M".repeat(40), size) / 40;
+      const maxCols = Math.max(8, Math.floor((W - 2 * pad) / char));
+      const lines = highlightCode(cmd.code, cmd.language).flatMap((l) => wrapCodeLine(l, maxCols));
+      const cols = Math.max(...lines.map((l) => l.reduce((n, t) => n + t.text.length, 0)));
+      const width = Math.min(W, Math.max(cols * char, 40) + 2 * pad);
+      const lineH = size * LINE_HEIGHT;
+      const height = Math.ceil(lines.length * lineH) + 2 * pad;
+      const pieces: Skeleton[] = [];
+      lines.forEach((line, row) => {
+        let col = 0;
+        for (const t of line) {
+          const lead = t.text.length - t.text.trimStart().length;
+          const shown = t.text.trim();
+          if (shown) {
+            pieces.push({ type: "text", x: pad + (col + lead) * char, y: pad + row * lineH, text: shown, fontSize: size, fontFamily: FONT.ComicShanns, strokeColor: t.kind === "plain" ? ink : CODE_COLORS[t.kind] } as Skeleton);
+          }
+          col += t.text.length;
+        }
+      });
       return result([
         { type: "rectangle", x: 0, y: 0, width, height, backgroundColor: "#f1f3f5", fillStyle: "solid", strokeColor: "#ced4da", roundness: { type: 3 } } as Skeleton,
-        { type: "text", x: pad, y: pad, text: lines.join("\n"), fontSize: size, fontFamily: FONT.ComicShanns, strokeColor: ink } as Skeleton,
+        ...pieces,
       ], [], width, height);
     }
     case "write_derivation": {
