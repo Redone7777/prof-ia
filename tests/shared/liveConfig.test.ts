@@ -5,7 +5,7 @@ import { BRAIN_PROMPT, VOICE_PROMPT } from "../../shared/prompt.ts";
 
 test("buildLiveConfig : transcriptions, langue, aucun outil", () => {
   const c = buildLiveConfig();
-  expect(c.inputAudioTranscription).toEqual({});
+  expect(c.inputAudioTranscription).toBeDefined();
   expect(c.outputAudioTranscription).toEqual({});
   expect(c.speechConfig?.languageCode).toBe("fr-FR");
   expect(c.tools).toBeUndefined(); // la voix ne dessine pas : elle ne peut plus réciter d'outils
@@ -89,4 +89,9 @@ test("prompt du cerveau : le code s'explique ligne par ligne, avec des mots-clé
 test("prompt du cerveau : un schéma qui se construit garde son id au lieu d'être recopié", () => {
   expect(BRAIN_PROMPT).toMatch(/même id/);
   expect(BRAIN_PROMPT).not.toMatch(/Pour montrer une évolution, redessine le schéma avec un nouvel id/);
+});
+test("la transcription du micro sait qu'on parle français avec des mots techniques", () => {
+  const t = buildLiveConfig().inputAudioTranscription!;
+  expect(t.languageCodes?.[0]).toBe("fr-FR");
+  for (const word of ["sémaphore", "mutex", "notifyAll", "récursivité", "discriminant"]) expect(t.customVocabulary).toContain(word);
 });
