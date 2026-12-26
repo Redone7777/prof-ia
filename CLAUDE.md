@@ -45,6 +45,8 @@ npm run typecheck    # TypeScript strict
 npm run build        # typecheck + build Vite
 ```
 
+L'installation en une commande passe par `install.ps1` (Windows, `irm … | iex`) et `install.sh` (Mac, Linux, `curl … | sh`) : Node.js si besoin, archive du dépôt dans `~/prof-ia` (en gardant `data/` et `node_modules` lors d'une mise à jour), raccourci sur le Bureau sous Windows. Garde-fou : rien n'est supprimé tant que le code téléchargé n'est pas vérifié. Pour les essayer sans lancer l'appli : `PROF_IA_DIR`, `PROF_IA_NO_LAUNCH=1` et `PROF_IA_NO_SHORTCUT=1`, depuis un dossier vide.
+
 Pour les utilisateurs, `lancer.bat` (Windows) et `lancer.sh` (Mac, Linux) appellent `scripts/lancer.mjs` : vérification de Node.js, `npm install` la première fois ou après un changement de `package-lock.json`, `npm run dev`, puis ouverture du navigateur. Ce script reste en JavaScript simple, pour pouvoir signaler un Node.js trop ancien.
 
 Sans clé Gemini et sans serveur lancé :

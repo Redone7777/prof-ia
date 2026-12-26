@@ -2,30 +2,32 @@
 
 Un prof particulier virtuel qui explique **à l'oral et au tableau en même temps**. Pose ta question au micro, par écrit ou avec une photo de ton exercice.
 
-## Installer (Windows, Mac, Linux)
+## Installer : une seule commande
 
-1. Installe [Node.js](https://nodejs.org) (version 26 ou plus).
-2. Télécharge Prof IA : bouton vert **Code** en haut de cette page, puis **Download ZIP**, et décompresse le dossier.
-3. Lance-le :
-   - **Windows :** double-clique sur `lancer.bat`.
-   - **Mac et Linux :** ouvre un terminal dans le dossier et tape `sh lancer.sh`.
+**Windows :** ouvre **PowerShell** (menu Démarrer, tape « PowerShell ») et colle :
 
-   La première fois, l'installation prend une ou deux minutes. Ensuite, ton navigateur s'ouvre tout seul sur Prof IA.
-4. Crée une clé gratuite sur [Google AI Studio](https://aistudio.google.com/apikey) et colle-la dans **Clés API**, en haut à droite.
-
-Pour arrêter Prof IA, ferme la fenêtre du lanceur. Pour le relancer, refais l'étape 3.
-
-<details>
-<summary>Avec Git, pour suivre les mises à jour</summary>
-
-```bash
-git clone https://github.com/Redone7777/prof-ia.git
-cd prof-ia
-npm install
-npm run dev
+```powershell
+irm https://raw.githubusercontent.com/Redone7777/prof-ia/main/install.ps1 | iex
 ```
 
-Puis ouvre http://localhost:5173. Pour mettre à jour : `git pull`.
+**Mac et Linux :** ouvre un terminal et colle :
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Redone7777/prof-ia/main/install.sh | sh
+```
+
+La commande installe Node.js s'il manque, télécharge Prof IA dans le dossier `prof-ia` de ton compte, puis l'ouvre dans ton navigateur (la première fois prend une ou deux minutes). Il ne reste qu'à créer une clé gratuite sur [Google AI Studio](https://aistudio.google.com/apikey) et à la coller dans **Clés API**, en haut à droite.
+
+- **Les fois suivantes :** raccourci **Prof IA** sur le Bureau (Windows), ou `sh ~/prof-ia/lancer.sh` (Mac, Linux). Pour l'arrêter, ferme sa fenêtre.
+- **Mettre à jour :** relance la même commande. Tes clés et tes séances sont gardées.
+- **Linux :** si tu n'as pas Homebrew, installe d'abord [Node.js](https://nodejs.org) 26 ou plus.
+
+<details>
+<summary>Sans la commande : ZIP ou Git</summary>
+
+Installe [Node.js](https://nodejs.org) 26 ou plus, télécharge le ZIP (bouton vert **Code**, puis **Download ZIP**) et décompresse-le, puis double-clique sur `lancer.bat` (Windows) ou tape `sh lancer.sh` (Mac, Linux).
+
+Avec Git : `git clone https://github.com/Redone7777/prof-ia.git`, puis `npm install` et `npm run dev` dans le dossier, et ouvre http://localhost:5173.
 </details>
 
 ## Plusieurs clés API
