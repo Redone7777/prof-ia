@@ -143,6 +143,7 @@ export const TOOL_DECLARATIONS: FunctionDeclaration[] = [
   }, ["id", "nodes"]),
   tool("highlight", "Met en valeur un élément déjà au tableau : l'entoure, le souligne, le pointe d'une flèche ou le surligne au fluo, avec une note courte facultative.", {
     target_id: str("Id de l'élément visé."),
+    line: { type: Type.INTEGER, description: "Pour un bloc de code : numéro de la ligne visée (1 = première ligne, lignes vides comprises). La ligne est surlignée et la note s'écrit juste à droite d'elle." },
     kind: { type: Type.STRING, enum: [...MARK_KINDS], description: "circle = entourer (par défaut), underline = souligner, arrow = pointer, marker = surligner au fluo (posé derrière l'élément)." },
     color: { type: Type.STRING, enum: [...PEN_COLORS], description: "Couleur du marquage : orange par défaut pour entourer, souligner ou pointer ; jaune par défaut pour surligner (aussi green, blue, red, purple…)." },
     note: str("Courte annotation facultative."),
@@ -357,10 +358,14 @@ export function parseToolCall(name: string, rawArgs: unknown): Parsed {
         return ok(parseMockup(a));
       case "highlight": {
         const note = field(a, "note", "string", true);
+        const line = field(a, "line", "integer", true);
+        if (line !== undefined && line < 1) throw new Invalid("champ « line » invalide : 1 ou plus attendu");
         return ok({
           type: "highlight",
           targetId: field(a, "target_id", "string"),
-          kind: oneOf(a.kind, MARK_KINDS, "kind", "circle"),
+          // Une ligne de code se surligne au fluo, sauf demande contraire.
+          kind: oneOf(a.kind, MARK_KINDS, "kind", line !== undefined ? "marker" : "circle"),
+          ...(line !== undefined ? { line } : {}),
           ...color(a),
           ...(note ? { note } : {}),
         });

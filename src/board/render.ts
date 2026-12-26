@@ -34,6 +34,8 @@ export interface Rendered {
   elements: Skeleton[];
   files: BinaryFileData[];
   size: { width: number; height: number };
+  /** Pour du code : place de chaque ligne source (une ligne trop longue en occupe plusieurs). */
+  lines?: Box[];
 }
 
 /** "a $x$ b" → "\text{a }x\text{ b}" ; null s'il n'y a pas de maths. */
@@ -146,7 +148,8 @@ export async function renderCommand(cmd: BlockCommand, ctx: RenderContext): Prom
       // La police du code a des caractères de même largeur : chaque morceau coloré se place à sa colonne.
       const char = measure("M".repeat(40), size) / 40;
       const maxCols = Math.max(8, Math.floor((W - 2 * pad) / char));
-      const lines = highlightCode(cmd.code, cmd.language).flatMap((l) => wrapCodeLine(l, maxCols));
+      const wrapped = highlightCode(cmd.code, cmd.language).map((l) => wrapCodeLine(l, maxCols));
+      const lines = wrapped.flat();
       const cols = Math.max(...lines.map((l) => l.reduce((n, t) => n + t.text.length, 0)));
       const width = Math.min(W, Math.max(cols * char, 40) + 2 * pad);
       const lineH = size * LINE_HEIGHT;
@@ -163,10 +166,18 @@ export async function renderCommand(cmd: BlockCommand, ctx: RenderContext): Prom
           col += t.text.length;
         }
       });
-      return result([
+      let row = 0;
+      const sourceLines = wrapped.map((rows) => {
+        const textCols = Math.max(...rows.map((r) => r.reduce((n, t) => n + t.text.length, 0)));
+        const indent = rows[0].reduce((n, t) => n + t.text.length, 0) - rows[0].map((t) => t.text).join("").trimStart().length;
+        const box = { x: pad + indent * char, y: pad + row * lineH, width: Math.max(char, (textCols - indent) * char), height: rows.length * lineH };
+        row += rows.length;
+        return box;
+      });
+      return { ...result([
         { type: "rectangle", x: 0, y: 0, width, height, backgroundColor: "#f1f3f5", fillStyle: "solid", strokeColor: "#ced4da", roundness: { type: 3 } } as Skeleton,
         ...pieces,
-      ], [], width, height);
+      ], [], width, height), lines: sourceLines };
     }
     case "write_derivation": {
       // Jugements écrits à la main quand ils s'écrivent en symboles (sinon en formule), barres en traits, règles à droite.

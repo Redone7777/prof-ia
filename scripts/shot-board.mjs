@@ -72,6 +72,20 @@ const BOARDS = {
     ["write_code",{"id":"code","language":"java","code":"if (lock.tryLock()) {\n  try {\n    travail();\n  } finally {\n    lock.unlock();\n  }\n} else {\n  autreChose();\n}"}],
     ["write_text",{"id":"note","text":"Jamais de unlock() sans tryLock() réussi","style":"note"}],
   ],
+  // Mots-clés à côté des lignes du code ; sur écran large, le code est à droite et ses notes passent dessous.
+  "notes-code": [
+    ["write_text",{"id":"titre","text":"Sémaphore : un compteur de permis","style":"title"}],
+    ["write_code",{"id":"code","language":"java","code":"Semaphore places = new Semaphore(2);\n\nvoid seGarer() throws InterruptedException {\n    places.acquire();\n    try {\n        stationner();\n    } finally {\n        places.release();\n    }\n}"}],
+    ["highlight",{"target_id":"code","line":1,"note":"2 permis au départ"}],
+    ["highlight",{"target_id":"code","line":4,"note":"prend 1 permis, ou attend"}],
+    ["highlight",{"target_id":"code","line":8,"note":"rend 1 permis","color":"green"}],
+    ["write_step",{"id":"s1","number":1,"text":"Départ : 2 permis"}],
+  ],
+  "large-notes-code": [
+    ["write_text",{"id":"def","text":"Sémaphore = compteur de permis","style":"keyword"}],
+    ["write_code",{"id":"code","language":"java","code":"Semaphore places = new Semaphore(2);\n\nvoid seGarer() throws InterruptedException {\n    places.acquire();\n    try {\n        stationner();\n    } finally {\n        places.release();\n    }\n}"}],
+    ["highlight",{"target_id":"code","line":4,"note":"prend 1 permis"}],
+  ],
   personnages: [
     ["draw_diagram",{"id":"verrou","direction":"LR","nodes":[{"id":"t1","label":"Thread 1","shape":"man","color":"blue"},{"id":"v","label":"Verrou","color":"orange"},{"id":"t2","label":"Thread 2","shape":"woman","color":"purple"}],"edges":[{"from":"t1","to":"v","label":"lock()"},{"from":"t2","to":"v","label":"attend","dashed":true}]}],
     ["draw_diagram",{"id":"web","direction":"TD","nodes":[{"id":"u","label":"Utilisateur","shape":"person"},{"id":"n","label":"Navigateur","color":"blue"},{"id":"s","label":"Serveur","color":"purple"}],"edges":[{"from":"u","to":"n","label":"clique"},{"from":"n","to":"s","label":"GET /"}]}],

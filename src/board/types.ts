@@ -8,7 +8,7 @@ export type BoardCommand =
   | { type: "write_derivation"; id: string; nodes: DerivNode[]; color?: PenColor }
   | { type: "draw_tree"; id: string; nodes: TreeNode[]; color?: PenColor }
   | { type: "draw_mockup"; id: string; title?: string; widgets: MockupWidget[] }
-  | { type: "highlight"; targetId: string; kind: MarkKind; note?: string; color?: PenColor }
+  | { type: "highlight"; targetId: string; kind: MarkKind; line?: number; note?: string; color?: PenColor }
   | { type: "new_section" };
 
 /** Couleurs de stylo (et de surligneur) disponibles pour le prof. */
@@ -91,4 +91,6 @@ export interface BoardItem {
   kind: BoardCommand["type"];
   summary: string;
   box: Box;
+  /** Pour un bloc de code : place de chaque ligne du code source, relative au coin du bloc. */
+  lines?: Box[];
 }

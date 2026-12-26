@@ -112,3 +112,11 @@ test("draw_mockup : maquette d'écran avec ses éléments, erreurs claires sinon
   expect(parseToolCall("draw_mockup", { id: "m", widgets: [{ kind: "carrousel" }] })).toMatchObject({ ok: false, error: expect.stringMatching(/kind/) });
   expect(parseToolCall("draw_mockup", { id: "m", widgets: Array.from({ length: 13 }, () => ({ kind: "button", label: "A" })) })).toMatchObject({ ok: false, error: expect.stringMatching(/12/) });
 });
+test("highlight sur une ligne de code : line gardé, surligné au fluo par défaut", () => {
+  expect(parseToolCall("highlight", { target_id: "code", line: 3, note: "prend 1 permis" }))
+    .toEqual({ ok: true, command: { type: "highlight", targetId: "code", kind: "marker", line: 3, note: "prend 1 permis" } });
+});
+test("highlight : une ligne qui n'est pas un entier positif est refusée", () => {
+  expect(parseToolCall("highlight", { target_id: "code", line: 0 }).ok).toBe(false);
+  expect(parseToolCall("highlight", { target_id: "code", line: 1.5 }).ok).toBe(false);
+});

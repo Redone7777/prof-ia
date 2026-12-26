@@ -9,7 +9,7 @@ type El = Record<string, any> & { id: string; version: number };
 const OLD_PITCH = 640;
 
 /** Bloc auquel appartient un élément (un marquage `<id>-hl` appartient à sa cible). */
-const ownerOf = (e: El): string | undefined => e.customData?.boardId?.replace(/-hl$/, "");
+const ownerOf = (e: El): string | undefined => e.customData?.boardId?.replace(/-hl\d*$/, "");
 const partOf = (id: string) => Number(/^p(\d+):/.exec(id)?.[1] ?? 0);
 
 /** Rectangle qui entoure des éléments. */

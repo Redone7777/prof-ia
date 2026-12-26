@@ -57,6 +57,12 @@ const CANCEL = Symbol("annulé");
 const CANCELLED: ApplyResult = { ok: false, error: "annulé (interruption)", cancelled: true };
 const MARK_LABEL = { circle: "entouré", underline: "souligné", arrow: "pointé", marker: "surligné" } as const;
 const boardId = (e: El): string | undefined => e.customData?.boardId;
+/** Bloc auquel appartient un élément : un marquage `<id>-hl` (ou `<id>-hl3` pour la ligne 3 d'un code) suit sa cible. */
+const ownerId = (b: string | undefined): string | undefined => b?.replace(/-hl\d*$/, "");
+/** Écart entre un code et la note écrite à droite d'une de ses lignes (la flèche passe dedans). */
+const LINE_NOTE_GAP = 48;
+/** En dessous de cette place à droite du code, la note d'une ligne s'écrit sous le code. */
+const LINE_NOTE_MIN_WIDTH = 140;
 /** Id d'un élément d'un exercice précédent (archivé par new_section). */
 const ARCHIVED = /^p\d+:/;
 const clampMs = (ms: number) => Math.max(300, Math.min(2500, ms));
@@ -228,14 +234,15 @@ export class BoardEngine {
       }
     }
     const kept = this.scene()
-      .filter((e) => boardId(e) !== id && boardId(e) !== `${id}-hl`)
+      .filter((e) => ownerId(boardId(e)) !== id)
       .map((e) => {
-        const owner = boardId(e)?.replace(/-hl$/, "");
+        const owner = ownerId(boardId(e));
         const shift = owner ? shifts.get(owner) : undefined;
         return shift ? ({ ...e, y: e.y + shift, version: e.version + 1 } as El) : e;
       });
 
-    this.registry.set(id, { id, kind: cmd.type, summary: summarize(cmd), box });
+    const lines = rendered.lines?.map((l) => ({ ...l, x: l.x - local.x, y: l.y - local.y }));
+    this.registry.set(id, { id, kind: cmd.type, summary: summarize(cmd), box, ...(lines ? { lines } : {}) });
     await this.draw(kept, fresh, rendered.files, animationFor(cmd, fresh), box);
     return box;
   }
@@ -243,6 +250,7 @@ export class BoardEngine {
   private async highlight(cmd: Extract<BoardCommand, { type: "highlight" }>, epoch: number): Promise<ApplyResult> {
     const target = this.registry.get(cmd.targetId);
     if (!target) return { ok: false, error: `élément inconnu : ${cmd.targetId}` };
+    if (cmd.line !== undefined) return this.highlightLine(cmd, target, cmd.line, epoch);
     const hlId = `${cmd.targetId}-hl`;
     const tag = (els: ExcalidrawElement[]) => (els as El[]).map((e) => ({ ...e, customData: { boardId: hlId } }) as El);
     const scene = this.scene().filter((e) => boardId(e) !== hlId);
@@ -260,6 +268,54 @@ export class BoardEngine {
       await this.block({ type: "write_text", id: `${cmd.targetId}-note`, text: cmd.note, style: "note", ...(cmd.color && cmd.kind !== "marker" ? { color: cmd.color } : {}) }, `${cmd.targetId}-note`, epoch, cmd.targetId);
     }
     return { ok: true };
+  }
+
+  /** Surligne une ligne d'un code et écrit sa note juste à droite, à sa hauteur : les mots-clés restent à côté du code. */
+  private async highlightLine(cmd: Extract<BoardCommand, { type: "highlight" }>, target: BoardItem, line: number, epoch: number): Promise<ApplyResult> {
+    if (!target.lines) return { ok: false, error: `« line » ne sert que pour un bloc de code, pas pour ${cmd.targetId}` };
+    const at = target.lines[line - 1];
+    if (!at) return { ok: false, error: `ligne ${line} inexistante : ${cmd.targetId} a ${target.lines.length} lignes` };
+    const hlId = `${cmd.targetId}-hl${line}`;
+    const lineBox = { x: target.box.x + at.x, y: target.box.y + at.y, width: at.width, height: at.height };
+    const tag = (els: El[]) => els.map((e) => ({ ...e, customData: { boardId: hlId } }) as El);
+    const marks = tag(this.deps.convert(renderHighlight(cmd.kind, lineBox, cmd.color), { regenerateIds: true }) as El[]);
+    this.view();
+    const noteX = target.box.x + target.box.width + LINE_NOTE_GAP;
+    const room = this.layout.cfg.originX + this.layout.cfg.columnWidth - noteX;
+    const beside = cmd.note && room >= LINE_NOTE_MIN_WIDTH ? await this.lineNote(cmd, lineBox, noteX, room) : [];
+    this.check(epoch);
+    const scene = this.scene().filter((e) => boardId(e) !== hlId);
+    const fresh = [...marks, ...tag(beside)];
+    if (cmd.kind === "marker") {
+      // Le fond du code est opaque : le fluo des lignes se glisse entre ce fond et le texte du code.
+      const isLine = (e: El) => boardId(e) !== cmd.targetId && ownerId(boardId(e)) === cmd.targetId && /-hl\d+$/.test(boardId(e)!);
+      const own = scene.filter((e) => boardId(e) === cmd.targetId);
+      const others = scene.filter((e) => boardId(e) !== cmd.targetId && !isLine(e));
+      const back = [...others, ...own.filter((e) => e.type === "rectangle"), ...scene.filter(isLine)];
+      await this.draw(back, fresh, [], { mode: "fade", ms: 500 }, target.box, own.filter((e) => e.type !== "rectangle"));
+    } else {
+      await this.draw(scene, fresh, [], { mode: "grow", ms: 600 }, target.box);
+    }
+    target.summary = `${target.summary} · ligne ${line}${cmd.note ? ` : ${cmd.note}` : ` ${MARK_LABEL[cmd.kind]}`}`;
+    // Pas la place à droite (code déjà dans la colonne de droite) : la note passe sous le code, comme une note ordinaire.
+    if (cmd.note && beside.length === 0) {
+      await this.block({ type: "write_text", id: `${hlId}-note`, text: `ligne ${line} : ${cmd.note}`, style: "note", ...(cmd.color && cmd.kind !== "marker" ? { color: cmd.color } : {}) }, `${hlId}-note`, epoch, cmd.targetId);
+    }
+    return { ok: true };
+  }
+
+  /** Note d'une ligne de code, centrée sur cette ligne, avec une petite flèche vers le code. */
+  private async lineNote(cmd: Extract<BoardCommand, { type: "highlight" }>, lineBox: Box, x: number, room: number): Promise<El[]> {
+    const color = cmd.color && cmd.kind !== "marker" ? { color: cmd.color } : {};
+    const rendered = await renderCommand({ type: "write_text", id: "note", text: cmd.note!, style: "note", ...color }, { measure: this.deps.measure, columnWidth: room });
+    const note = this.deps.convert(rendered.elements, { regenerateIds: true }) as El[];
+    const local = bounds(note);
+    const cy = lineBox.y + lineBox.height / 2;
+    const dx = x - local.x;
+    const dy = cy - local.height / 2 - local.y;
+    const ink = (note.find((e) => e.type === "text") as { strokeColor?: string } | undefined)?.strokeColor ?? "#1e1e1e";
+    const arrow = this.deps.convert([{ type: "arrow", x: x - 8, y: cy, points: [[0, 0], [-(LINE_NOTE_GAP - 16), 0]], endArrowhead: "arrow", strokeColor: ink, strokeWidth: 2 } as never], { regenerateIds: true }) as El[];
+    return [...note.map((e) => ({ ...e, x: e.x + dx, y: e.y + dy }) as El), ...arrow];
   }
 
   private async draw(kept: El[], fresh: El[], files: BinaryFileData[], anim: { mode: AnimationMode; ms: number }, box: Box, above: El[] = []) {
@@ -348,9 +404,9 @@ export class BoardEngine {
     }));
     const renamed = this.scene().map((e) => {
       const b = boardId(e);
-      const base = b?.replace(/-hl$/, "");
+      const base = ownerId(b);
       const to = base && names.get(base);
-      return to ? ({ ...e, version: e.version + 1, customData: { ...e.customData, boardId: b!.endsWith("-hl") ? `${to}-hl` : to } } as El) : e;
+      return to ? ({ ...e, version: e.version + 1, customData: { ...e.customData, boardId: `${to}${b!.slice(base.length)}` } } as El) : e;
     });
     this.deps.api.updateScene({ elements: renamed as unknown as ExcalidrawElement[], captureUpdate: "NEVER" as any });
     this.layout.rename(names);

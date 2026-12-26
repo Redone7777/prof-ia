@@ -291,3 +291,77 @@ test("maquette d'écran : dessinée, résumée pour le prof, placée comme un sc
   expect(r).toEqual({ ok: true });
   expect(e.items()[0]).toMatchObject({ id: "login", kind: "draw_mockup", summary: "maquette : Connexion (2 éléments)" });
 });
+
+const CODE = "Semaphore places = new Semaphore(2);\nplaces.acquire();\nplaces.release();";
+const ofId = (api: any, id: string) => api.getSceneElements().filter((e: any) => e.customData?.boardId === id);
+
+test("la note d'une ligne de code s'écrit à droite du code, à la hauteur de cette ligne", async () => {
+  const api = fakeApi();
+  const engine = new BoardEngine(deps(api) as any);
+  await engine.apply({ type: "write_code", id: "code", code: CODE, language: "java" });
+  const code = engine.items()[0];
+  expect((await engine.apply({ type: "highlight", targetId: "code", kind: "marker", line: 2, note: "prend 1 permis" })).ok).toBe(true);
+  const note = ofId(api, "code-hl2").find((e: any) => e.type === "text");
+  expect(note.text).toBe("prend 1 permis");
+  expect(note.x).toBeGreaterThan(code.box.x + code.box.width);
+  const line = code.lines![1];
+  expect(note.y).toBeGreaterThanOrEqual(code.box.y + line.y - 20);
+  expect(note.y).toBeLessThanOrEqual(code.box.y + line.y + line.height);
+  // La note ne prend pas de place dans la bande : rien n'est ajouté sous le code.
+  expect(engine.items().map((i) => i.id)).toEqual(["code"]);
+});
+test("plusieurs lignes du même code gardent chacune leur note", async () => {
+  const api = fakeApi();
+  const engine = new BoardEngine(deps(api) as any);
+  await engine.apply({ type: "write_code", id: "code", code: CODE, language: "java" });
+  await engine.apply({ type: "highlight", targetId: "code", kind: "marker", line: 2, note: "prend" });
+  await engine.apply({ type: "highlight", targetId: "code", kind: "marker", line: 3, note: "rend" });
+  expect(ofId(api, "code-hl2").length).toBeGreaterThan(0);
+  expect(ofId(api, "code-hl3").length).toBeGreaterThan(0);
+});
+test("une ligne de code qui n'existe pas est refusée", async () => {
+  const api = fakeApi();
+  const engine = new BoardEngine(deps(api) as any);
+  await engine.apply({ type: "write_code", id: "code", code: CODE, language: "java" });
+  const r = await engine.apply({ type: "highlight", targetId: "code", kind: "marker", line: 9 });
+  expect(r.ok).toBe(false);
+  if (!r.ok) expect(r.error).toMatch(/3 lignes/);
+});
+test("viser une ligne d'un élément qui n'est pas du code est refusé", async () => {
+  const api = fakeApi();
+  const engine = new BoardEngine(deps(api) as any);
+  await engine.apply({ type: "write_step", id: "s", number: 1, text: "a" });
+  expect((await engine.apply({ type: "highlight", targetId: "s", kind: "marker", line: 1 })).ok).toBe(false);
+});
+test("réécrire le code efface les notes de ses lignes", async () => {
+  const api = fakeApi();
+  const engine = new BoardEngine(deps(api) as any);
+  await engine.apply({ type: "write_code", id: "code", code: CODE, language: "java" });
+  await engine.apply({ type: "highlight", targetId: "code", kind: "marker", line: 2, note: "prend" });
+  await engine.apply({ type: "write_code", id: "code", code: "x = 1", language: "python" });
+  expect(ofId(api, "code-hl2")).toHaveLength(0);
+});
+test("les notes de lignes suivent leur code dans une nouvelle partie", async () => {
+  const api = fakeApi();
+  const engine = new BoardEngine(deps(api) as any);
+  await engine.apply({ type: "write_code", id: "code", code: CODE, language: "java" });
+  await engine.apply({ type: "highlight", targetId: "code", kind: "marker", line: 2, note: "prend" });
+  await engine.apply({ type: "new_section" });
+  expect(ofId(api, "p1:code-hl2").length).toBeGreaterThan(0);
+});
+test("le fluo d'une ligne de code passe devant le fond gris du code et derrière son texte", async () => {
+  const api = fakeApi();
+  const engine = new BoardEngine(deps(api) as any);
+  await engine.apply({ type: "write_code", id: "code", code: CODE, language: "java" });
+  await engine.apply({ type: "highlight", targetId: "code", kind: "marker", line: 2 });
+  await engine.apply({ type: "highlight", targetId: "code", kind: "marker", line: 3 });
+  const scene = api.getSceneElements();
+  const at = (pred: (e: any) => boolean) => scene.findIndex(pred);
+  const background = at((e: any) => e.customData?.boardId === "code" && e.type === "rectangle");
+  const firstText = at((e: any) => e.customData?.boardId === "code" && e.type === "text");
+  for (const id of ["code-hl2", "code-hl3"]) {
+    const marker = at((e: any) => e.customData?.boardId === id && e.type === "rectangle");
+    expect(marker).toBeGreaterThan(background);
+    expect(marker).toBeLessThan(firstText);
+  }
+});
