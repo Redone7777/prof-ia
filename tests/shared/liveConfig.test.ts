@@ -71,3 +71,6 @@ test("le prompt apprend à faire des schémas propres, avec des exemples que les
   expect(examples.length).toBeGreaterThanOrEqual(3);
   for (const e of examples) expect(parseToolCall(e.tool, e.args)).toMatchObject({ ok: true });
 });
+test("session vocale sans limite de durée : le contexte glisse au lieu de couper au bout de 15 min", () => {
+  expect(buildLiveConfig().contextWindowCompression).toEqual({ slidingWindow: {} });
+});

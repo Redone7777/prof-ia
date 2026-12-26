@@ -86,7 +86,9 @@ async function scene(brain, { deadSessions = 0 } = {}) {
   const spoken = () => heard.filter((t) => t.startsWith("DIS : ")).map((t) => t.slice(6));
   const items = () => page.evaluate(() => window.__engine.items().map((i) => i.id));
   const listening = (ms) => until(async () => (await page.getByTestId("status").getAttribute("data-status")) === "listening", ms);
-  return { bodies, listening, page, prompts, heard, setups, send, say, live, ask, spoken, items };
+  const raw = (m) => socket.send(JSON.stringify(m));
+  const close = (code, reason) => socket.close({ code, reason });
+  return { bodies, listening, page, prompts, heard, setups, send, say, live, ask, spoken, items, raw, close };
 }
 
 async function written() {
@@ -229,6 +231,22 @@ async function noiseKeepsDrawings() {
   check(await until(async () => (await s.items()).join() === "a,b,c,d", 30000), `bruit : les dessins abandonnés sont refaits quand le prof reprend (${(await s.items()).join()})`);
 }
 
+/** La session vocale se termine en pleine leçon : le prof continue sans que l'élève ait rien à faire. */
+async function sessionEnds(name, end) {
+  const s = await scene(() => ["a", "b", "c", "d", "e"].map((id) => beat(`Phrase ${id}.`, text(id, id.toUpperCase()))));
+  s.live.seconds = 4;
+  const t0 = Date.now();
+  await s.ask("Compte");
+  await until(() => Date.now() - t0 > 11000, 12000); // la session vit depuis plus de 10 s
+  check(s.spoken().length < 5, `${name} : la coupure tombe en pleine leçon`);
+  end(s);
+  check(await until(() => s.setups.length === 2, 10000), `${name} : une nouvelle session s'ouvre toute seule`);
+  check(await until(() => s.spoken().at(-1) === "Phrase e.", 30000), `${name} : le prof va jusqu'au bout de la leçon (${s.spoken().join(" ")})`);
+  check(await until(async () => (await s.items()).join() === "a,b,c,d,e"), `${name} : tous les dessins sont faits (${(await s.items()).join()})`);
+  check(!(await s.page.getByRole("alert").isVisible()), `${name} : aucune erreur affichée`);
+  check(await s.listening(10000), `${name} : à la fin, le prof écoute`);
+}
+
 async function studentDrawing() {
   const s = await scene(() => [beat("Voyons ta réponse.", { tool: "write_step", args: { id: "s1", number: 1, text: "On vérifie" } })]);
   const tool = (name) => s.page.locator(`label:has([data-testid='toolbar-${name}'])`).click();
@@ -303,7 +321,9 @@ try {
   await vite.listen();
   browser = await chromium.launch({ channel: "msedge", args: ["--autoplay-policy=no-user-gesture-required", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
   await written(); // seul d'abord : Vite prépare ses dépendances au premier chargement
-  await Promise.all([oral(), thinking(), stop(), fluid(), noiseKeepsDrawings(), studentDrawing(), stopButton(), stopWhileThinking(), stopByVoice(), cutByWriting(), noise(), keySwitch(), keySwitchMic(), broken()]);
+  await Promise.all([oral(), thinking(), stop(), fluid(), noiseKeepsDrawings(), studentDrawing(),
+    sessionEnds("préavis de fin de session", (s) => s.raw({ goAway: { timeLeft: "10s" } })),
+    sessionEnds("session coupée net", (s) => s.close(1011, "Internal error encountered.")), stopButton(), stopWhileThinking(), stopByVoice(), cutByWriting(), noise(), keySwitch(), keySwitchMic(), broken()]);
 } finally {
   await browser?.close();
   await vite.close();

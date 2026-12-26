@@ -27,6 +27,11 @@ export type { ChatMessage } from "./transcript.ts";
 export type TutorStatus = "idle" | "connecting" | "listening" | "preparing" | "explaining" | "interrupted" | "error";
 
 const INTERRUPTED_MS = 1500;
+/**
+ * Session vocale fermée après avoir servi au moins ce temps : on en rouvre une sans rien dire à l'élève.
+ * Une session qui meurt plus vite (clé refusée, réseau coupé) affiche l'erreur, sans boucler.
+ */
+const REOPEN_AFTER_MS = 10_000;
 /** Question posée à la voix : fin supposée après ce silence, selon que la voix a déjà accusé réception ou non. */
 const HEARD_ANSWERED_MS = 350;
 const HEARD_SILENT_MS = 1500;
@@ -101,6 +106,10 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
     /** Changements de clé automatiques d'affilée, remis à zéro dès que le prof répond. */
     keySwitches: 0,
     interruptedUntil: 0,
+    /** Ouverture de la session vocale en cours (0 tant qu'elle n'est pas ouverte). */
+    openedAt: 0,
+    /** Le serveur a annoncé la fin de la session : on en change à la fin de la phrase en cours. */
+    renewVoice: false,
     connected: false,
     statusShown: "idle" as TutorStatus,
   });
@@ -260,9 +269,14 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
         break;
       case "outputTranscript":
         break; // le texte exact des phrases est déjà affiché
+      case "goAway":
+        s.renewVoice = true;
+        if (!s.lesson?.saying) renew();
+        break;
       case "turnComplete": {
         const spoke = s.lesson?.saying;
         s.lesson?.turnComplete();
+        if (s.renewVoice) renew(); // avant la phrase suivante : elle partira dans la nouvelle session
         // Les phrases d'une même leçon forment un seul message.
         if (spoke && !s.lesson?.active) dispatch({ type: "turnEnd" });
         break;
@@ -271,11 +285,19 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
       case "error":
         s.slot.drop(); // ferme aussi la socket (goAway) ; ses événements suivants sont ignorés
         s.connected = false;
+        s.lesson?.rewind(); // avant de vider le lecteur : la phrase qu'on entendait, et les suivantes, restent à dire
         s.player?.flush();
         dropDrawings();
-        s.lesson?.rewind();
         const reason = e.type === "closed" ? e.reason : e.message;
         const failure = keySwitchFor(reason, e.keyId, s.keySwitches);
+        if (!failure && s.openedAt > 0 && performance.now() - s.openedAt >= REOPEN_AFTER_MS) {
+          // Session coupée après avoir bien marché : on en rouvre une, la phrase coupée sera redite.
+          console.info(`[voix] session fermée (${reason}), réouverture`);
+          trace(s.player, "reopen", reason);
+          s.openedAt = 0;
+          void ensureRef.current();
+          break;
+        }
         if (failure && e.keyId) {
           // Clé épuisée ou refusée : on la signale, et on repart tout seul avec la clé suivante.
           s.keySwitches++;
@@ -297,6 +319,16 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
         s.statusShown = "error";
         break;
     }
+  }, []);
+
+  /** Ferme la session qui va expirer et en ouvre une autre ; le son déjà reçu continue de jouer. */
+  const renew = useCallback(() => {
+    const s = r.current;
+    s.renewVoice = false;
+    trace(s.player, "renew");
+    s.slot.drop();
+    s.connected = false;
+    void ensureRef.current();
   }, []);
 
   /** Change de clé puis rouvre la session ; la leçon en cours reprend toute seule là où elle en était. */
@@ -365,12 +397,14 @@ export function useTutor(engine: BoardEngine | null, opts: { syncOffsetMs?: numb
       let gen = -1;
       try {
         await ensurePlayer().resume();
+        s.openedAt = 0;
         gen = s.slot.begin();
         const session = await LiveSession.open((e) => {
           if (s.slot.isCurrent(gen)) handleEvent(e);
         });
         if (!s.slot.attach(gen, session)) return null;
         s.connected = true;
+        s.openedAt = performance.now();
         setStatus("listening");
         s.statusShown = "listening";
         return session;

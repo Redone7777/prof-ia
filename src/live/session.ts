@@ -7,6 +7,8 @@ export type LiveEvent =
   | { type: "inputTranscript"; text: string }
   | { type: "outputTranscript"; text: string }
   | { type: "turnComplete" }
+  /** Le serveur va bientôt fermer la session (elle dure une dizaine de minutes) : il faut en rouvrir une. */
+  | { type: "goAway" }
   | { type: "closed"; reason: string; keyId?: string }
   | { type: "error"; message: string; keyId?: string };
 
@@ -23,7 +25,7 @@ export function mapServerMessage(msg: LiveServerMessage): LiveEvent[] {
     if (sc.outputTranscription?.text) events.push({ type: "outputTranscript", text: sc.outputTranscription.text });
     if (sc.turnComplete) events.push({ type: "turnComplete" });
   }
-  if (msg.goAway) events.push({ type: "closed", reason: "Session bientôt terminée par le serveur" });
+  if (msg.goAway) events.push({ type: "goAway" });
   return events;
 }
 

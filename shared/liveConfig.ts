@@ -12,5 +12,7 @@ export function buildLiveConfig(): LiveConnectConfig {
     outputAudioTranscription: {},
     thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
     speechConfig: { languageCode: "fr-FR" },
+    // Sans fenêtre glissante, Gemini coupe une session audio au bout de 15 min.
+    contextWindowCompression: { slidingWindow: {} },
   };
 }

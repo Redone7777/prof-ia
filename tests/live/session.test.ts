@@ -12,8 +12,8 @@ test("mapServerMessage : transcription de l'élève et fin de tour", () => {
   expect(mapServerMessage({ serverContent: { inputTranscription: { text: "Salut" }, turnComplete: true } } as any))
     .toEqual([{ type: "inputTranscript", text: "Salut" }, { type: "turnComplete" }]);
 });
-test("mapServerMessage : goAway → fermeture annoncée", () => {
-  expect(mapServerMessage({ goAway: { timeLeft: "5s" } } as any)).toEqual([{ type: "closed", reason: "Session bientôt terminée par le serveur" }]);
+test("mapServerMessage : goAway → préavis (la session va fermer, on en rouvre une sans rien couper)", () => {
+  expect(mapServerMessage({ goAway: { timeLeft: "5s" } } as any)).toEqual([{ type: "goAway" }]);
 });
 test("mapServerMessage : message vide → aucun événement", () => {
   expect(mapServerMessage({ setupComplete: {} } as any)).toEqual([]);
