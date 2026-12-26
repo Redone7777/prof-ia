@@ -7,6 +7,7 @@ import { derivationRoot } from "./derivation.ts";
 import { treeRoot } from "./tree.ts";
 import type { BoardCommand, BoardItem, Box } from "./types.ts";
 import { bounds, toVertical } from "./vertical.ts";
+import { matchPrevious } from "./reuse.ts";
 
 export type BoardApi = Pick<ExcalidrawImperativeAPI, "getSceneElements" | "updateScene" | "addFiles" | "scrollToContent" | "getFiles"> & {
   /** Taille visible du tableau ; sans elle, la bande garde sa largeur par défaut. */
@@ -223,7 +224,11 @@ export class BoardEngine {
     const { box, moved } = after ? this.layout.insertAfter(after, id, size) : this.layout.place(id, size, { floor: this.studentFloor(), kind: kindOf(cmd) });
     const dx = box.x - local.x;
     const dy = box.y - local.y;
-    const fresh = converted.map((e) => ({ ...e, x: e.x + dx, y: e.y + dy, customData: { ...e.customData, boardId: id } }) as El);
+    const placed = converted.map((e) => ({ ...e, x: e.x + dx, y: e.y + dy, customData: { ...e.customData, boardId: id } }) as El);
+    // Bloc réécrit (un schéma qui grandit) : ce qui y était déjà garde son tracé et ne se redessine pas, seul le nouveau s'anime.
+    const previous = matchPrevious(this.scene().filter((e) => boardId(e) === id), placed);
+    const fresh = placed.map((e) => { const old = previous.get(e.id); return old && "seed" in old ? ({ ...e, seed: old.seed } as El) : e; });
+    const still = new Set(previous.keys());
 
     const shifts = new Map<string, number>();
     for (const [mid, mbox] of Object.entries(moved)) {
@@ -243,7 +248,7 @@ export class BoardEngine {
 
     const lines = rendered.lines?.map((l) => ({ ...l, x: l.x - local.x, y: l.y - local.y }));
     this.registry.set(id, { id, kind: cmd.type, summary: summarize(cmd), box, ...(lines ? { lines } : {}) });
-    await this.draw(kept, fresh, rendered.files, animationFor(cmd, fresh), box);
+    await this.draw(kept, fresh, rendered.files, animationFor(cmd, fresh.filter((e) => !still.has(e.id))), box, [], still);
     return box;
   }
 
@@ -318,13 +323,15 @@ export class BoardEngine {
     return [...note.map((e) => ({ ...e, x: e.x + dx, y: e.y + dy }) as El), ...arrow];
   }
 
-  private async draw(kept: El[], fresh: El[], files: BinaryFileData[], anim: { mode: AnimationMode; ms: number }, box: Box, above: El[] = []) {
+  /** `still` : éléments déjà au tableau avant une réécriture, affichés tels quels sans animation. */
+  private async draw(kept: El[], fresh: El[], files: BinaryFileData[], anim: { mode: AnimationMode; ms: number }, box: Box, above: El[] = [], still: ReadonlySet<string> = new Set()) {
     if (files.length > 0) this.deps.api.addFiles(files);
-    const animate = this.deps.animate !== false;
-    const initial = animate ? fresh.map((e, i) => frameOf(e, anim.mode, localProgress(0, i, fresh.length))) : fresh;
+    const moving = fresh.filter((e) => !still.has(e.id));
+    const animate = this.deps.animate !== false && moving.length > 0;
+    const initial = animate ? fresh.map((e) => (still.has(e.id) ? e : frameOf(e, anim.mode, localProgress(0, moving.indexOf(e), moving.length)))) : fresh;
     this.deps.api.updateScene({ elements: [...kept, ...initial, ...above] as unknown as ExcalidrawElement[], captureUpdate: "NEVER" as any });
     this.focus(box, true);
-    if (animate) await this.animator.play(fresh, anim.mode, anim.ms);
+    if (animate) await this.animator.play(moving, anim.mode, anim.ms);
   }
 
   /** Amène la vue sur un bloc. On cadre toute la largeur de la bande : la vue descend sans bouger de gauche à droite. */

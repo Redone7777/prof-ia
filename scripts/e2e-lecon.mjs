@@ -338,6 +338,32 @@ async function editMessage() {
   check(await until(async () => (await s.items()).join() === "for,sem"), "correction : le tableau ne s'efface pas, la nouvelle réponse s'écrit à la suite");
 }
 
+async function growingDiagram() {
+  const node = (id) => ({ id, label: id.toUpperCase() });
+  const diagram = (ids) => ({ tool: "draw_diagram", args: { id: "d", direction: "LR", nodes: ids.map(node), edges: ids.slice(1).map((to, i) => ({ from: ids[i], to })) } });
+  const s = await scene(() => [beat("Deux.", diagram(["a", "b"])), beat("Trois.", diagram(["a", "b", "c"]))]);
+  // Chaque image envoyée à Excalidraw : textes du schéma, opacité et tracé.
+  await s.page.evaluate(() => {
+    const api = window.__engine.deps.api;
+    const update = api.updateScene.bind(api);
+    window.__frames = [];
+    api.updateScene = (d) => {
+      if (d.elements) window.__frames.push(d.elements.filter((e) => e.customData?.boardId === "d" && !e.isDeleted).map((e) => ({ type: e.type, text: e.text, opacity: e.opacity, seed: e.seed })));
+      return update(d);
+    };
+  });
+  await s.ask("Montre");
+  await until(() => s.spoken().length === 2);
+  await until(async () => (await s.page.evaluate(() => window.__frames.at(-1)?.some((e) => e.text === "C" && e.opacity === 100))));
+  const frames = await s.page.evaluate(() => window.__frames);
+  const grow = frames.findIndex((f) => f.some((e) => e.text === "C"));
+  const before = frames[grow - 1] ?? [];
+  const at = frames[grow] ?? [];
+  const seedOf = (f, t) => f.find((e) => e.text === t)?.seed;
+  check(grow > 0 && at.find((e) => e.text === "A")?.opacity === 100 && at.find((e) => e.text === "C")?.opacity < 100, "schéma qui grandit : A reste affiché, seul C apparaît en fondu");
+  check(grow > 0 && seedOf(at, "A") === seedOf(before, "A") && at.filter((e) => e.type === "rectangle" && e.opacity === 100).length >= 2, "schéma qui grandit : les anciens nœuds gardent leur tracé, sans redessin");
+}
+
 async function noise() {
   const s = await scene(() => [beat("Un.", text("a", "A")), beat("Deux.")]);
   let cut = true;
@@ -379,7 +405,7 @@ try {
   await written(); // seul d'abord : Vite prépare ses dépendances au premier chargement
   await Promise.all([oral(), thinking(), stop(), fluid(), noiseKeepsDrawings(), studentDrawing(), library(), claudeMenu(),
     sessionEnds("préavis de fin de session", (s) => s.raw({ goAway: { timeLeft: "10s" } })),
-    sessionEnds("session coupée net", (s) => s.close(1011, "Internal error encountered.")), stopButton(), stopWhileThinking(), stopByVoice(), cutByWriting(), editMessage(), noise(), keySwitch(), keySwitchMic(), broken()]);
+    sessionEnds("session coupée net", (s) => s.close(1011, "Internal error encountered.")), stopButton(), stopWhileThinking(), stopByVoice(), cutByWriting(), editMessage(), growingDiagram(), noise(), keySwitch(), keySwitchMic(), broken()]);
 } finally {
   await browser?.close();
   await vite.close();

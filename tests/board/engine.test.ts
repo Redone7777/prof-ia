@@ -365,3 +365,25 @@ test("le fluo d'une ligne de code passe devant le fond gris du code et derrière
     expect(marker).toBeLessThan(firstText);
   }
 });
+
+test("réécrire un schéma avec un nœud de plus : seuls les nouveaux éléments s'animent, les anciens gardent leur tracé", async () => {
+  const frames: any[][] = [];
+  const api = fakeApi();
+  const update = api.updateScene;
+  api.updateScene = (d: any) => { if (d.elements) frames.push(d.elements); update(d); };
+  let seed = 0;
+  const seeded = (sk: any[], o?: any) => convert(sk).map((e: any) => ({ ...e, seed: ++seed }));
+  const engine = new BoardEngine({ ...deps(api), convert: seeded, animate: true } as any);
+  const node = (id: string) => ({ id, label: id.toUpperCase(), shape: "box" as const });
+  await engine.apply({ type: "draw_diagram", id: "d", direction: "LR", nodes: [node("a"), node("b")], edges: [{ from: "a", to: "b" }] });
+  // Les noms des nœuds sont portés par leurs rectangles (Excalidraw en fait des textes liés).
+  const before = new Map(api.getSceneElements().filter((e: any) => e.label).map((e: any) => [e.label.text, e.seed]));
+  frames.length = 0;
+  await engine.apply({ type: "draw_diagram", id: "d", direction: "LR", nodes: [node("a"), node("b"), node("c")], edges: [{ from: "a", to: "b" }, { from: "b", to: "c" }] });
+  const first = frames[0].filter((e: any) => e.customData?.boardId === "d");
+  const text = (t: string) => first.find((e: any) => e.label?.text === t);
+  expect(text("A").opacity).toBe(100);
+  expect(text("B").opacity).toBe(100);
+  expect(text("C").opacity).toBe(0);
+  expect(api.getSceneElements().find((e: any) => e.label?.text === "A").seed).toBe(before.get("A"));
+});
