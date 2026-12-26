@@ -72,6 +72,7 @@ function summarize(cmd: BlockCommand): string {
     case "draw_tree": return cut(`arbre syntaxique : ${treeRoot(cmd.nodes).label} (${cmd.nodes.length} nœuds)`);
     case "draw_sequence": return cut(`échanges : ${cmd.actors.map((a) => a.label).join(", ")} (${cmd.messages.length} messages)`);
     case "draw_diagram": return cut(`schéma : ${cmd.nodes.map((n) => n.label).join(", ")}`);
+    case "draw_mockup": return cut(`maquette : ${cmd.title ?? cmd.widgets.find((w) => w.label)?.label ?? "écran"} (${cmd.widgets.length} éléments)`);
   }
 }
 
@@ -83,7 +84,7 @@ export function animationFor(cmd: BlockCommand, elements: El[]): { mode: Animati
   const chars = elements.reduce((n, e) => n + (e.type === "text" ? String(e.originalText ?? e.text ?? "").length : 0), 0);
   if (cmd.type === "write_derivation") return { mode: "fade", ms: clampMs(250 * cmd.nodes.length) };
   if (cmd.type === "draw_tree") return { mode: "fade", ms: clampMs(120 * cmd.nodes.length) };
-  if (cmd.type === "draw_diagram" || cmd.type === "draw_sequence") return { mode: "fade", ms: clampMs(150 * elements.length) };
+  if (cmd.type === "draw_diagram" || cmd.type === "draw_sequence" || cmd.type === "draw_mockup") return { mode: "fade", ms: clampMs(150 * elements.length) };
   const imagePx = elements.reduce((n, e) => n + (e.type === "image" ? Number(e.width) : 0), 0);
   return { mode: "write", ms: Math.max(500, Math.min(4000, MS_PER_CHAR * chars + MS_PER_FORMULA_PX * imagePx)) };
 }

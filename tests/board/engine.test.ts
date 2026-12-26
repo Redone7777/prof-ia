@@ -285,3 +285,9 @@ test("écran large : un arbre étroit se met à droite de l'étape qui l'annonce
   expect(box("s2").y).toBeLessThan(box("arbre").y + box("arbre").height); // à côté de l'arbre, pas dessous
   expect(box("titre").y + box("titre").height).toBeLessThan(box("s1").y);
 });
+test("maquette d'écran : dessinée, résumée pour le prof, placée comme un schéma", async () => {
+  const e = new BoardEngine(deps(fakeApi()));
+  const r = await e.apply({ type: "draw_mockup", id: "login", title: "Connexion", widgets: [{ kind: "input", label: "Email" }, { kind: "button", label: "Entrer" }] });
+  expect(r).toEqual({ ok: true });
+  expect(e.items()[0]).toMatchObject({ id: "login", kind: "draw_mockup", summary: "maquette : Connexion (2 éléments)" });
+});

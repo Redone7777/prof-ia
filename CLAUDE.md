@@ -33,7 +33,7 @@ Le navigateur ne voit jamais les clés : le serveur lui délivre seulement un je
 | `scripts/` | Tests de bout en bout dans un vrai navigateur (Playwright avec Edge) et captures du tableau. |
 | `docs/` | Détails techniques, guide de test à la voix, spécification et plan d'origine. |
 
-Les outils de dessin du cerveau sont `write_text`, `write_step`, `write_formula`, `write_code`, `write_derivation`, `draw_tree`, `draw_diagram`, `draw_sequence`, `highlight` et `new_section`. Pour en ajouter un, il faut toucher à la déclaration et la validation (`shared/tools.ts`), au type (`src/board/types.ts`), au rendu (`src/board/`), au prompt avec un exemple (`shared/prompt.ts`), et ajouter des tests.
+Les outils de dessin du cerveau sont `write_text`, `write_step`, `write_formula`, `write_code`, `write_derivation`, `draw_tree`, `draw_diagram` (nœuds personnages compris), `draw_sequence`, `draw_mockup` (maquette d'écran), `highlight` et `new_section`. Pour en ajouter un, il faut toucher à la déclaration et la validation (`shared/tools.ts`), au type (`src/board/types.ts`), au rendu (`src/board/`), au prompt avec un exemple (`shared/prompt.ts`), et ajouter des tests.
 
 ## Commandes
 

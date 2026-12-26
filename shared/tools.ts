@@ -1,5 +1,5 @@
 import { Behavior, Type, type FunctionDeclaration, type Schema } from "@google/genai";
-import { ARROW_ENDS, DIAGRAM_SHAPES, MARK_KINDS, PEN_COLORS, type BoardCommand, type DerivNode, type DiagramEdge, type DiagramNode, type SequenceActor, type SequenceMessage, type TreeNode } from "../src/board/types.ts";
+import { ARROW_ENDS, DIAGRAM_SHAPES, MARK_KINDS, MOCKUP_KINDS, PEN_COLORS, type BoardCommand, type MockupWidget, type DerivNode, type DiagramEdge, type DiagramNode, type SequenceActor, type SequenceMessage, type TreeNode } from "../src/board/types.ts";
 
 const str = (description: string): Schema => ({ type: Type.STRING, description });
 const COLOR: Schema = {
@@ -147,6 +147,23 @@ export const TOOL_DECLARATIONS: FunctionDeclaration[] = [
     color: { type: Type.STRING, enum: [...PEN_COLORS], description: "Couleur du marquage : orange par défaut pour entourer, souligner ou pointer ; jaune par défaut pour surligner (aussi green, blue, red, purple…)." },
     note: str("Courte annotation facultative."),
   }, ["target_id"]),
+  tool("draw_mockup", "Dessine une maquette d'écran (page web, formulaire, application) : une fenêtre et ses éléments d'interface, l'un sous l'autre. Pour expliquer un formulaire HTML, une interface, l'ergonomie.", {
+    id: ID,
+    title: str("Titre de la fenêtre, quelques mots (« Connexion »). Facultatif."),
+    widgets: {
+      type: Type.ARRAY,
+      description: "Les éléments, de haut en bas (1 à 12).",
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          kind: { type: Type.STRING, enum: [...MOCKUP_KINDS], description: "text = texte simple, input = champ de saisie, textarea = zone de texte, button = bouton, checkbox = case à cocher, radio = bouton radio, toggle = interrupteur, dropdown = menu déroulant, search = recherche, slider = curseur, image = image, video = lecteur vidéo." },
+          label: str("Texte de l'élément, quelques mots (« Email », « Se connecter ») ; légende pour image et video."),
+          on: { type: Type.BOOLEAN, description: "true = case cochée, choix sélectionné ou interrupteur allumé." },
+        },
+        required: ["kind"],
+      },
+    },
+  }, ["id", "widgets"]),
   tool("new_section", "Nouvel exercice ou nouvelle partie : rien n'est effacé, la suite s'écrit plus bas. Les éléments précédents restent au tableau, renommés p1:<id>, p2:<id>…", {}, []),
 ];
 
@@ -290,6 +307,20 @@ function parseDerivation(a: Record<string, unknown>): BoardCommand {
   return { type: "write_derivation", id, nodes };
 }
 
+const MAX_WIDGETS = 12;
+
+function parseMockup(a: Record<string, unknown>): BoardCommand {
+  const id = field(a, "id", "string");
+  const raw = Array.isArray(a.widgets) ? a.widgets : [];
+  if (raw.length === 0) throw new Invalid("maquette vide : donne au moins un élément dans « widgets »");
+  if (raw.length > MAX_WIDGETS) throw new Invalid(`maquette trop chargée : ${MAX_WIDGETS} éléments au plus, fais-en deux`);
+  const widgets = raw.map((r): MockupWidget => {
+    const w = (r && typeof r === "object" ? r : {}) as Record<string, unknown>;
+    return { kind: oneOf(w.kind, MOCKUP_KINDS, "kind"), ...text(w, "label"), ...(w.on === true ? { on: true } : {}) };
+  });
+  return { type: "draw_mockup", id, ...text(a, "title"), widgets };
+}
+
 /** Texte facultatif : rien si absent ou vide. */
 function text<K extends string>(a: Record<string, unknown>, key: K): Partial<Record<K, string>> {
   const v = a[key];
@@ -322,6 +353,8 @@ export function parseToolCall(name: string, rawArgs: unknown): Parsed {
         return ok({ ...parseDerivation(a), ...color(a) } as BoardCommand);
       case "draw_tree":
         return ok({ ...parseTree(a), ...color(a) } as BoardCommand);
+      case "draw_mockup":
+        return ok(parseMockup(a));
       case "highlight": {
         const note = field(a, "note", "string", true);
         return ok({

@@ -25,7 +25,7 @@ test("write_code valide", () => {
 });
 
 test("chaque outil déclaré est non bloquant", () => {
-  expect(TOOL_DECLARATIONS.map((t) => t.name).sort()).toEqual(["draw_diagram","draw_sequence","draw_tree","highlight","new_section","write_code","write_derivation","write_formula","write_step","write_text"]);
+  expect(TOOL_DECLARATIONS.map((t) => t.name).sort()).toEqual(["draw_diagram","draw_mockup","draw_sequence","draw_tree","highlight","new_section","write_code","write_derivation","write_formula","write_step","write_text"]);
   for (const t of TOOL_DECLARATIONS) expect(t.behavior).toBe(Behavior.NON_BLOCKING);
 });
 test("new_section sans argument ; clear_board n'existe plus", () => {
@@ -104,4 +104,11 @@ test("draw_sequence : acteurs et messages vérifiés", () => {
 test("draw_diagram : nœuds personnages (bonhomme, femme, homme) acceptés", () => {
   const r = parseToolCall("draw_diagram", { id: "g", nodes: [{ id: "a", label: "Alice", shape: "woman" }, { id: "b", label: "Bob", shape: "man" }, { id: "t", label: "Thread", shape: "person" }], edges: [] });
   expect(r.ok && r.command.type === "draw_diagram" && r.command.nodes.map((n) => n.shape)).toEqual(["woman", "man", "person"]);
+});
+test("draw_mockup : maquette d'écran avec ses éléments, erreurs claires sinon", () => {
+  const r = parseToolCall("draw_mockup", { id: "login", title: "Connexion", widgets: [{ kind: "input", label: "Email" }, { kind: "checkbox", label: "Rester connecté", on: true }, { kind: "button", label: "Entrer" }] });
+  expect(r).toMatchObject({ ok: true, command: { type: "draw_mockup", id: "login", title: "Connexion", widgets: [{ kind: "input", label: "Email" }, { kind: "checkbox", label: "Rester connecté", on: true }, { kind: "button", label: "Entrer" }] } });
+  expect(parseToolCall("draw_mockup", { id: "m", widgets: [] })).toMatchObject({ ok: false, error: expect.stringMatching(/au moins un élément/) });
+  expect(parseToolCall("draw_mockup", { id: "m", widgets: [{ kind: "carrousel" }] })).toMatchObject({ ok: false, error: expect.stringMatching(/kind/) });
+  expect(parseToolCall("draw_mockup", { id: "m", widgets: Array.from({ length: 13 }, () => ({ kind: "button", label: "A" })) })).toMatchObject({ ok: false, error: expect.stringMatching(/12/) });
 });

@@ -82,3 +82,10 @@ test("échanges : étiquette trop longue ou en TeX → refus expliqué", () => {
   expect(d("SYN (seq=x)")).toBeNull();
   expect(d("x".repeat(61))).toMatch(/trop longue/);
 });
+test("maquette : textes trop longs ou en TeX refusés, avec la raison", () => {
+  const m = (label: string, title?: string) => checkCommand({ type: "draw_mockup", id: "m", ...(title ? { title } : {}), widgets: [{ kind: "button", label }] }, new Set());
+  expect(m("Se connecter", "Connexion")).toBeNull();
+  expect(m("x".repeat(60))).toMatch(/trop long/);
+  expect(m("$\\frac{a}{b}$")).toMatch(/TeX/);
+  expect(m("OK", "t".repeat(60))).toMatch(/titre/);
+});

@@ -7,7 +7,7 @@ import type { BoardCommand } from "../board/types.ts";
  * Longueurs maximales au tableau. Plus larges que ce que demande le prompt du cerveau :
  * un dessin refusé est perdu, alors qu'un texte un peu long passe simplement à la ligne.
  */
-export const LIMITS = { step: 160, note: 160, title: 90, keyword: 80, codeLines: 24, diagramLabel: 60, judgment: 90, rule: 12 } as const;
+export const LIMITS = { step: 160, note: 160, title: 90, keyword: 80, codeLines: 24, diagramLabel: 60, judgment: 90, rule: 12, mockup: 40 } as const;
 
 function texError(latex: string): string | null {
   try {
@@ -120,6 +120,15 @@ export function checkCommand(cmd: BoardCommand, known: Set<string>): string | nu
       for (const m of cmd.messages) {
         const err = diagramLabelError(`message ${m.from} → ${m.to}`, m.label);
         if (err) return err;
+      }
+      return null;
+    }
+    case "draw_mockup": {
+      const texts = [...(cmd.title ? [["titre de la maquette", cmd.title]] : []), ...cmd.widgets.flatMap((w, i) => (w.label ? [[`élément ${i + 1} (${w.kind})`, w.label]] : []))];
+      for (const [where, label] of texts) {
+        if (/\$[^$]+\$|\\[a-zA-Z]+/.test(label)) return `maquette, ${where} : TeX impossible dans une maquette (${label}). Écris le texte tel qu'il s'affiche à l'écran.`;
+        const long = tooLong(`maquette, ${where}`, label, LIMITS.mockup);
+        if (long) return long;
       }
       return null;
     }

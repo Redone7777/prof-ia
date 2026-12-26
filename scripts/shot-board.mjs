@@ -76,6 +76,10 @@ const BOARDS = {
     ["draw_diagram",{"id":"verrou","direction":"LR","nodes":[{"id":"t1","label":"Thread 1","shape":"man","color":"blue"},{"id":"v","label":"Verrou","color":"orange"},{"id":"t2","label":"Thread 2","shape":"woman","color":"purple"}],"edges":[{"from":"t1","to":"v","label":"lock()"},{"from":"t2","to":"v","label":"attend","dashed":true}]}],
     ["draw_diagram",{"id":"web","direction":"TD","nodes":[{"id":"u","label":"Utilisateur","shape":"person"},{"id":"n","label":"Navigateur","color":"blue"},{"id":"s","label":"Serveur","color":"purple"}],"edges":[{"from":"u","to":"n","label":"clique"},{"from":"n","to":"s","label":"GET /"}]}],
   ],
+  maquettes: [
+    ["draw_mockup",{"id":"connexion","title":"Connexion","widgets":[{"kind":"text","label":"Bienvenue !"},{"kind":"input","label":"Email"},{"kind":"input","label":"Mot de passe"},{"kind":"checkbox","label":"Rester connecté","on":true},{"kind":"button","label":"Se connecter"}]}],
+    ["draw_mockup",{"id":"tout","title":"Réglages du profil","widgets":[{"kind":"search","label":"Rechercher un ami"},{"kind":"dropdown","label":"Choisis ton pays de naissance"},{"kind":"radio","label":"Élève","on":true},{"kind":"radio","label":"Prof"},{"kind":"toggle","label":"Notifications","on":true},{"kind":"slider","label":"Volume"},{"kind":"textarea","label":"Présente-toi"},{"kind":"image","label":"Photo de profil"},{"kind":"video","label":"Vidéo de présentation"}]}],
+  ],
   maths: [
     ["write_step",{"id":"m1","number":1,"text":"Dé 2 = 3 : $(1,3),(2,3),(3,3),(4,3),(5,3),(6,3)$"}],
     ["write_step",{"id":"m2","number":2,"text":"$|B| = 6 + 6 - 1 = 11$ issues"}],

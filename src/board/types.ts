@@ -7,6 +7,7 @@ export type BoardCommand =
   | { type: "draw_sequence"; id: string; actors: SequenceActor[]; messages: SequenceMessage[] }
   | { type: "write_derivation"; id: string; nodes: DerivNode[]; color?: PenColor }
   | { type: "draw_tree"; id: string; nodes: TreeNode[]; color?: PenColor }
+  | { type: "draw_mockup"; id: string; title?: string; widgets: MockupWidget[] }
   | { type: "highlight"; targetId: string; kind: MarkKind; note?: string; color?: PenColor }
   | { type: "new_section" };
 
@@ -15,6 +16,17 @@ export const PEN_COLORS = ["black", "blue", "red", "green", "orange", "purple", 
 export type PenColor = (typeof PEN_COLORS)[number];
 export const MARK_KINDS = ["circle", "underline", "arrow", "marker"] as const;
 export type MarkKind = (typeof MARK_KINDS)[number];
+
+/** Éléments d'une maquette d'écran (bibliothèque Excalidraw d'interface). */
+export const MOCKUP_KINDS = ["text", "input", "textarea", "button", "checkbox", "radio", "toggle", "dropdown", "search", "slider", "image", "video"] as const;
+export type MockupKind = (typeof MOCKUP_KINDS)[number];
+export interface MockupWidget {
+  kind: MockupKind;
+  /** Texte de l'élément (bouton, champ, case…), ou légende d'une image. */
+  label?: string;
+  /** Case cochée, choix sélectionné, interrupteur allumé. */
+  on?: boolean;
+}
 
 /** person, woman, man : un personnage dessiné, son nom écrit dessous (client, Alice, un thread…). */
 export const DIAGRAM_SHAPES = ["box", "round", "circle", "double_circle", "diamond", "person", "woman", "man"] as const;

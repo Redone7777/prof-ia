@@ -1,6 +1,7 @@
 import { boardGlyphs, stepText, toHandwritten } from "./strayTex.ts";
 import { drawDiagram } from "./diagram.ts";
 import { drawSequence } from "./sequence.ts";
+import { drawMockup } from "./mockup.ts";
 import { ACCENT, FONT, INK, MARKER, PEN } from "./palette.ts";
 import { layoutDerivation } from "./derivation.ts";
 import { layoutTree } from "./tree.ts";
@@ -203,6 +204,8 @@ export async function renderCommand(cmd: BlockCommand, ctx: RenderContext): Prom
       return normalizeDiagram(drawDiagram(cmd, { measure: ctx.measure, maxWidth: W, maxHeight: ctx.viewHeight }), [], W, ctx);
     case "draw_sequence":
       return normalizeDiagram(drawSequence(cmd, { measure: ctx.measure, maxWidth: W }), [], W, ctx);
+    case "draw_mockup":
+      return normalizeDiagram(drawMockup(cmd, { measure: ctx.measure }), [], W, ctx);
   }
 }
 
