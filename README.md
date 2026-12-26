@@ -4,20 +4,29 @@ Un prof particulier virtuel qui explique **à l'oral et au tableau en même temp
 
 ## Installer (Windows, Mac, Linux)
 
-1. Installe [Node.js](https://nodejs.org) (version 26 ou plus) et [Git](https://git-scm.com).
-2. Dans un terminal :
+1. Installe [Node.js](https://nodejs.org) (version 26 ou plus).
+2. Télécharge Prof IA : bouton vert **Code** en haut de cette page, puis **Download ZIP**, et décompresse le dossier.
+3. Lance-le :
+   - **Windows :** double-clique sur `lancer.bat`.
+   - **Mac et Linux :** ouvre un terminal dans le dossier et tape `sh lancer.sh`.
 
-   ```bash
-   git clone https://github.com/Redone7777/prof-ia.git
-   cd prof-ia
-   npm install
-   npm run dev
-   ```
-
-3. Ouvre http://localhost:5173 dans Chrome ou Edge.
+   La première fois, l'installation prend une ou deux minutes. Ensuite, ton navigateur s'ouvre tout seul sur Prof IA.
 4. Crée une clé gratuite sur [Google AI Studio](https://aistudio.google.com/apikey) et colle-la dans **Clés API**, en haut à droite.
 
-Les fois suivantes, `npm run dev` suffit.
+Pour arrêter Prof IA, ferme la fenêtre du lanceur. Pour le relancer, refais l'étape 3.
+
+<details>
+<summary>Avec Git, pour suivre les mises à jour</summary>
+
+```bash
+git clone https://github.com/Redone7777/prof-ia.git
+cd prof-ia
+npm install
+npm run dev
+```
+
+Puis ouvre http://localhost:5173. Pour mettre à jour : `git pull`.
+</details>
 
 ## Plusieurs clés API
 

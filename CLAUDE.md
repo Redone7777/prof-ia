@@ -45,6 +45,8 @@ npm run typecheck    # TypeScript strict
 npm run build        # typecheck + build Vite
 ```
 
+Pour les utilisateurs, `lancer.bat` (Windows) et `lancer.sh` (Mac, Linux) appellent `scripts/lancer.mjs` : vérification de Node.js, `npm install` la première fois ou après un changement de `package-lock.json`, `npm run dev`, puis ouverture du navigateur. Ce script reste en JavaScript simple, pour pouvoir signaler un Node.js trop ancien.
+
 Sans clé Gemini et sans serveur lancé :
 
 ```bash
