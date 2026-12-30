@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { fixStrayTex, boardGlyphs } from "../../src/board/strayTex.ts";
+import { fixStrayTex, boardGlyphs, stepText } from "../../src/board/strayTex.ts";
 
 test("TeX écrit sans $ : converti en symboles manuscrits", () => {
   expect(fixStrayTex("Temps linéaire : t_0 \\rightarrow t_1 \\rightarrow t_2 \\rightarrow \\dots"))
@@ -48,4 +48,10 @@ test("maths courantes écrites à la main, comme au tableau : accolades d'ensemb
   expect(toHandwritten("$\\sqrt{2}$ et $\\sqrt{b^2 - 4ac}$")).toBe("√2 et √(b² - 4ac)");
   expect(toHandwritten("$x = \\frac{-b + \\sqrt{\\Delta}}{2a}$, $\\frac{\\pi}{2}$")).toBe("x = (-b + √Δ)/(2a), π/2");
   expect(toHandwritten("$\\left( a + b \\right)^2 \\quad$ fin")).toBe("( a + b )² fin");
+});
+test("log, ln, sin, lim… s'écrivent à la main au lieu de faire passer toute l'étape en formule", () => {
+  expect(stepText("2.4 : $\\text{R} = \\text{D} / \\text{Q}$ avec $Q = \\log_2(V)$")).toBe("2.4 : R = D / Q avec Q = log₂(V)");
+  expect(stepText("$\\ln(x) + \\exp(1)$")).toBe("ln(x) + exp(1)");
+  expect(stepText("$\\sin^2 x + \\cos^2 x = 1$")).toBe("sin² x + cos² x = 1");
+  expect(stepText("$\\max(a, b)$ et $\\lim f$")).toBe("max(a, b) et lim f");
 });

@@ -101,6 +101,7 @@ const BOARDS = {
     ["draw_mockup",{"id":"tout","title":"Réglages du profil","widgets":[{"kind":"search","label":"Rechercher un ami"},{"kind":"dropdown","label":"Choisis ton pays de naissance"},{"kind":"radio","label":"Élève","on":true},{"kind":"radio","label":"Prof"},{"kind":"toggle","label":"Notifications","on":true},{"kind":"slider","label":"Volume"},{"kind":"textarea","label":"Présente-toi"},{"kind":"image","label":"Photo de profil"},{"kind":"video","label":"Vidéo de présentation"}]}],
   ],
   maths: [
+    ["write_step",{"id":"m0","number":4,"text":"2.4 : $\\text{R} = \\text{D} / \\text{Q}$ avec $Q = \\log_2(V)$"}],
     ["write_step",{"id":"m1","number":1,"text":"Dé 2 = 3 : $(1,3),(2,3),(3,3),(4,3),(5,3),(6,3)$"}],
     ["write_step",{"id":"m2","number":2,"text":"$|B| = 6 + 6 - 1 = 11$ issues"}],
     ["write_step",{"id":"m3","number":3,"text":"$A \\cap B = \\{(3,4), (4,3)\\}$, soit $2$ issues"}],

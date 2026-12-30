@@ -24,6 +24,10 @@ const SYMBOLS: Record<string, string> = {
   alpha: "α", beta: "β", gamma: "γ", delta: "δ", epsilon: "ε", varepsilon: "ε", zeta: "ζ", eta: "η", theta: "θ",
   iota: "ι", kappa: "κ", lambda: "λ", mu: "μ", nu: "ν", xi: "ξ", pi: "π", rho: "ρ", sigma: "σ", tau: "τ",
   phi: "φ", varphi: "φ", chi: "χ", psi: "ψ", omega: "ω",
+  // fonctions usuelles : écrites en lettres, comme au tableau (sans quoi toute l'étape passait en formule)
+  log: "log", ln: "ln", exp: "exp", lg: "lg", sin: "sin", cos: "cos", tan: "tan", cot: "cot", arcsin: "arcsin", arccos: "arccos", arctan: "arctan",
+  sinh: "sinh", cosh: "cosh", tanh: "tanh", lim: "lim", max: "max", min: "min", sup: "sup", inf: "inf", det: "det", dim: "dim", ker: "ker",
+  gcd: "pgcd", deg: "deg", arg: "arg", mod: "mod", bmod: "mod",
   Gamma: "Γ", Delta: "Δ", Theta: "Θ", Lambda: "Λ", Xi: "Ξ", Pi: "Π", Sigma: "Σ", Phi: "Φ", Psi: "Ψ", Omega: "Ω",
 };
 
