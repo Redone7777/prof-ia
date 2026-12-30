@@ -3,6 +3,11 @@ import { base64ToFloat32 } from "./pcm.ts";
 
 const OUTPUT_RATE = 24000;
 const START_LEAD_SEC = 0.03;
+/**
+ * Souffle permanent, inaudible (environ −80 dB) : sans lui, des écouteurs Bluetooth (ou le navigateur)
+ * mettent la sortie en veille pendant les silences, et le début de chaque phrase se perd au réveil.
+ */
+const KEEP_ALIVE_LEVEL = 0.0002;
 
 /** Joue l'audio du modèle bout à bout et sert d'horloge à la file de dessins. */
 export class AudioPlayer implements PlaybackClock {
@@ -11,6 +16,7 @@ export class AudioPlayer implements PlaybackClock {
   private sources = new Set<AudioBufferSourceNode>();
   private end = 0;
   private scratch = new Float32Array(512);
+  private awake = false;
 
   constructor() {
     this.analyser.fftSize = 512;
@@ -18,7 +24,22 @@ export class AudioPlayer implements PlaybackClock {
   }
 
   resume(): Promise<void> {
+    this.keepAwake();
     return this.ctx.resume();
+  }
+
+  /** Branché sur la sortie, pas sur l'analyseur : le souffle ne compte ni comme voix ni dans le niveau affiché. */
+  private keepAwake(): void {
+    if (this.awake) return;
+    this.awake = true;
+    const buffer = this.ctx.createBuffer(1, OUTPUT_RATE, OUTPUT_RATE);
+    const noise = buffer.getChannelData(0);
+    for (let i = 0; i < noise.length; i++) noise[i] = (Math.random() * 2 - 1) * KEEP_ALIVE_LEVEL;
+    const source = this.ctx.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    source.connect(this.ctx.destination);
+    source.start();
   }
 
   enqueue(b64: string): void {
